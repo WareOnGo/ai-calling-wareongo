@@ -15,9 +15,16 @@ const migrate = () => {
 async function up() {
   try { sh("podman", ["container", "exists", CONTAINER]); sh("podman", ["start", CONTAINER]); }
   catch { const dataDir=process.env.EVAL_DATA_DIR; if(dataDir)mkdirSync(dataDir,{recursive:true}); sh("podman", ["run", "-d", "--name", CONTAINER, ...(dataDir?["-v",`${dataDir}:/var/lib/postgresql/data:Z`]:[]), "-e", `POSTGRES_PASSWORD=${new URL(DB_URL).password}`, "-p", `127.0.0.1:${PGPORT}:5432`, "docker.io/library/postgres:17-alpine"]); }
+  // The image starts a temporary socket-only server during initdb. Wait for
+  // the final TCP listener before starting migrations or creating the WAG DB.
   for (let i = 0; i < 60; i++) {
-    try { psql("select 1"); break; }
-    catch (error) { if (i === 59) throw error; await new Promise(r => setTimeout(r, 1000)); }
+    try {
+      sh("podman", ["exec", CONTAINER, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]);
+      break;
+    } catch (error) {
+      if (i === 59) throw error;
+      await new Promise(r => setTimeout(r, 1000));
+    }
   }
   migrate();
   if (psql(`select 1 from pg_database where datname='${WAG_DB_NAME}'`).trim() !== "1") psql(`create database ${WAG_DB_NAME}`);
