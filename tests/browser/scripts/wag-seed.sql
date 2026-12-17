@@ -17,6 +17,9 @@ insert into public."VerifiedNumber" (email, is_active, "callDashboardAccess", "a
   ('bootstrap@eval.test', true, true, false);
 insert into public."VerifiedNumber" (email, "callDashboardAccess")
 select 'caller' || i || '@perf.test', true from generate_series(0,9) i;
+-- The assignment picker test adds eight local callers to exercise search.
+insert into public."VerifiedNumber" (email, "callDashboardAccess")
+select 'caller' || i || '@eval.test', true from generate_series(1,8) i;
 
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'callongo_wag_reader') then
