@@ -6,7 +6,7 @@ import type { PoolClient } from "pg";
 import { ApiError } from "./api";
 import { query, transaction } from "./db";
 import { contactTargets, type EntityType, type Viewer } from "./scope";
-import { allocationHash } from "./assignment-allocation";
+import { allocationHash, requireWagAssignees } from "./assignment-allocation";
 import { MoveError, STRIKE_DISPOSITIONS, planMove, type MovePlan, type Stage } from "./board-stages";
 import { timelineEvents, type AttemptRow, type AuditRow, type TimelineEvent } from "./board-timeline";
 
@@ -59,6 +59,7 @@ async function assertMovesAllowed(client: PoolClient, plans: { task: TaskRow; pl
   }
   const reopening = plans.filter(({ plan }) => plan.reopen);
   if (reopening.length) {
+    await requireWagAssignees([reopening[0].task.assignee]);
     const owner = await client.query(`select 1 from bolna_assignments t
       cross join lateral (${contactTargets("t.entity_type", "t.entity_id")}) contacts
       join bolna_assignments a on a.entity_type = contacts.entity_type and a.entity_id = contacts.entity_id

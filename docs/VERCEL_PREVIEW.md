@@ -19,6 +19,15 @@ Stable URL: https://ai-calling-wareongo-git-codex-bolna-visual-overhaul-wareongo
 
 ## Environment and sign-in
 
+Keep this branch and production on the same CallOnGo permission checks. Each
+needs its own sensitive `WAG_DATABASE_URL`. Scope the preview secret to this
+branch. Each reader needs schema usage, SELECT on only `email`, `is_active`,
+`"callDashboardAccess"` and `"adminAccess"` from `public."VerifiedNumber"`,
+and a SELECT policy for that role when row-level security is enabled.
+Before promoting the same commit to main, verify the stable URL serves that
+commit and `/api/health` returns HTTP 200 with both `db` and `wag` set to `up`.
+Compare active local memberships against the WAG roster before rollout.
+
 The existing project already assigns the database, Google OAuth, session,
 provider and worker variables to Preview and Production. Preserve those values.
 The missing `BOLNA_ENGLISH_AGENT_ID` was added to Preview specifically for this
@@ -37,7 +46,7 @@ value with that name cannot replace registration in Google Cloud.
 
 This branch URL has a Vercel deployment protection exception so teammates reach
 the app's normal Google sign-in without needing Vercel accounts. The app's Google
-sign-in and Team access checks still apply. Other deployment URLs retain the
+sign-in, WAG Calls permission and Team access checks still apply. Other deployment URLs retain the
 project's existing protection settings.
 
 `BOLNA_PREVIEW_DIST_DIR` belongs only to the local development launcher and must

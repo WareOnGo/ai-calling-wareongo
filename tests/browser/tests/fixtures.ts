@@ -2,7 +2,7 @@ import { test as base, expect, type Page, type BrowserContext } from "@playwrigh
 import { mkdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { CONTAINER } from "../lib/env.mjs";
+import { CONTAINER, WAG_DB_NAME } from "../lib/env.mjs";
 import { ADMIN, EMPLOYEE, EMPLOYEE2, PORT } from "../lib/env.mjs";
 import { sessionCookie } from "../lib/session.mjs";
 
@@ -54,6 +54,10 @@ async function signedIn(browser: BrowserContext["browser"], email: string) {
 // "clicking the checkbox did not change its state" — which reads exactly like a UI
 // bug but was really a 404 from the scope check doing its job.
 function reseed() {
+  execFileSync("podman", ["exec", "-i", CONTAINER, "psql", "-U", "postgres", "-d", WAG_DB_NAME,
+    "-v", "ON_ERROR_STOP=1", "-q"], {
+    input: readFileSync(new URL("../scripts/wag-seed.sql", import.meta.url), "utf8"), stdio: ["pipe", "ignore", "pipe"],
+  });
   const sql = readFileSync(new URL("../scripts/seed.sql", import.meta.url), "utf8");
   execFileSync("podman", ["exec", "-i", CONTAINER, "psql", "-U", "postgres",
     "-v", "ON_ERROR_STOP=1", "-q"], { input: sql, stdio: ["pipe", "ignore", "pipe"] });

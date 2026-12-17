@@ -20,7 +20,7 @@ import Link from "next/link";
 import { countCalls,getCalls, getFilterOptions, type CallFilters, type CallRow } from "@/lib/calls";
 import { agentLabel } from "@/lib/agents";
 import { requireUser } from "@/lib/auth";
-import { listAssignees } from "@/lib/users";
+import { listAssignmentRoster } from "@/lib/users";
 import { AssignmentNotes } from "../assignments/AssignmentNotes";
 import { EnrichButton } from "../EnrichButton";
 import { ApplyButton } from "../ApplyButton";
@@ -73,10 +73,10 @@ export default async function Dashboard({
   const filters: CallFilters = { ...parsedFilters.data, page: Number(firstValue(sp.page) || 1) };
 
 
-  const [{ rows, total, page, pages, pageSize, terms }, opts, assignees,aiReviewCount] = await Promise.all([
+  const [{ rows, total, page, pages, pageSize, terms }, opts, { people: assignees, eligible },aiReviewCount] = await Promise.all([
     getCalls(user, filters),
     getFilterOptions(),
-    listAssignees(),countCalls(user,{needs_review:true}),
+    user.isAdmin ? listAssignmentRoster() : { people: [], eligible: [] },countCalls(user,{needs_review:true}),
   ]);
 
   // Admins get an owner column; employees are only ever looking at their own rows.
@@ -92,7 +92,7 @@ export default async function Dashboard({
     <SelectionProvider key={JSON.stringify(sp)} total={total}>
       <RecordsHeader title="AI Calls" icon={<IconPhone size={18}/>} meta={<AiReviewNotice count={aiReviewCount}/>} actions={<Freshness updatedAt={new Date().toISOString()}/>}/>
       {/* Search and optional filters */}
-      <FilterForm key={JSON.stringify(sp)} applied={sp} action="/dashboard/calls" viewTools={<ColumnChooser/>} actions={<><ExportButton entity="calls"/>{user.isAdmin&&<AssignButton entity="call" total={total} assignees={assignees}/>}</>}>
+      <FilterForm key={JSON.stringify(sp)} applied={sp} action="/dashboard/calls" viewTools={<ColumnChooser/>} actions={<><ExportButton entity="calls"/>{user.isAdmin&&<AssignButton entity="call" total={total} assignees={eligible}/>}</>}>
         <div className="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />

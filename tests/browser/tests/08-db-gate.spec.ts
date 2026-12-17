@@ -13,10 +13,9 @@ async function pageAs(browser: Parameters<typeof sessionCookie>[0] extends never
   return { ctx, page: await ctx.newPage() };
 }
 
-// bolna_app_users is now the ONLY access gate. These are the cases that used to be
-// decided by ALLOWED_EMAILS / ADMIN_EMAILS.
-test.describe("the database is the access gate", () => {
-  test("adding a row grants sign-in with no redeploy", async ({ adminPage, browser }) => {
+// These accounts already have WAG Calls permission; local role/status gates remain.
+test.describe("local account gates after WAG authorization", () => {
+  test("adding a WAG-authorized member grants sign-in with no redeploy", async ({ adminPage, browser }) => {
     const email = "newstarter@eval.test";
     const { ctx, page } = await pageAs(browser, email);
 

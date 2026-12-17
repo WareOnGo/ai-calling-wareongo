@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { ApiError } from "./api";
+import { wagCallEmails } from "./wag-access";
 import { CONTACT_PHONES_SQL } from "./assignment-contacts";
 import { query, transaction } from "./db";
 import type { EntityType } from "./scope";
@@ -46,8 +47,7 @@ function normalize(opts: AllocationOptions) {
   if (!callers.length || callers.length > 100) throw new ApiError(400,"Choose between 1 and 100 active callers");
   return { ids: unique.slice(0,ASSIGN_CAP), callers, capped: unique.length > ASSIGN_CAP };
 }
-async function plan(client: PoolClient, opts: AllocationOptions): Promise<AllocationPreview> {
-  const { ids, callers, capped } = normalize(opts);
+async function plan(client: PoolClient, opts: AllocationOptions, { ids, callers, capped }: ReturnType<typeof normalize>): Promise<AllocationPreview> {
   const table = opts.entity === "record" ? "raw_records" : "bolna_call_logs";
   // Resolve independent selection facts together. This also shortens the time
   // allocation holds the ownership lock; final allocation still rechecks them.
@@ -158,8 +158,17 @@ async function plan(client: PoolClient, opts: AllocationOptions): Promise<Alloca
     aiIncluded:items.filter(item=>item.ai_categories.length&&(item.disposition==='assign'||item.disposition==='reassign')).length,excludedAi:count('excluded_ai'),
     completedHistory:completed.size,ownerCounts,completedOwners,aiResults,aiStatuses,perCaller,capped:capped||!!opts.capped,items };
 }
+export async function requireWagAssignees(callers: string[]) {
+  const allowed = await wagCallEmails(callers);
+  if (callers.some(email => !allowed.has(email))) {
+    throw new ApiError(409, "A selected caller lacks WAG Calls access. Refresh and choose another caller.", "CALLER_UNAVAILABLE");
+  }
+}
+
 export async function previewAssignment(opts: AllocationOptions) {
-  return transaction(async client=>{await client.query("set transaction isolation level repeatable read read only");return plan(client,opts);});
+  const selection = normalize(opts);
+  await requireWagAssignees(selection.callers);
+  return transaction(async client=>{await client.query("set transaction isolation level repeatable read read only");return plan(client,opts,selection);});
 }
 export async function assignmentReplay(actor:string,key:string,hash:string): Promise<AssignSummary|null> {
   const row=(await query("select request_hash,summary from bolna_assignment_batches where created_by=$1 and intent_key=$2",[actor.toLowerCase(),key])).rows[0];
@@ -167,14 +176,17 @@ export async function assignmentReplay(actor:string,key:string,hash:string): Pro
   return row?.summary??null;
 }
 export async function assignEntities(opts: AllocationOptions): Promise<AssignSummary> {
-  const {callers}=normalize(opts), actor=opts.assignedBy.toLowerCase(), key=opts.intentKey??randomUUID();
+  const selection = normalize(opts);
+  const {callers}=selection, actor=opts.assignedBy.toLowerCase(), key=opts.intentKey??randomUUID();
+  // A previously valid preview grants no permission. Check before taking the allocation lock.
+  await requireWagAssignees(callers);
   const hash=opts.requestHash??allocationHash({...opts,ids:[...new Set(opts.ids)].sort(),assignees:callers,expectedPreview:undefined});
   return transaction(async client=>{
     await client.query("select pg_advisory_xact_lock(81620404)");
     await client.query("select set_config('bolna.actor',$1,true)",[actor]);
     const existing=(await client.query("select request_hash,summary from bolna_assignment_batches where created_by=$1 and intent_key=$2",[actor,key])).rows[0];
     if(existing){if(existing.request_hash!==hash)throw new ApiError(409,"This assignment key was already used for a different request");return existing.summary;}
-    const preview=await plan(client,opts);
+    const preview=await plan(client,opts,selection);
     if(opts.expectedPreview && opts.expectedPreview!==preview.previewHash) throw new ApiError(409,"Selection or ownership changed. Review the refreshed preview before assigning.");
     const batchId=(await client.query<{id:string}>(`insert into bolna_assignment_batches(intent_key,created_by,entity_type,distribution,assignees,selection,request_hash)
       values($1,$2,$3,$4,$5,$6::jsonb,$7) returning id`,[key,actor,opts.entity,callers.length>1?"round_robin":"single",callers,JSON.stringify(opts.selection??{ids:opts.ids,excludeCats:opts.excludeCats??[]}),hash])).rows[0].id;

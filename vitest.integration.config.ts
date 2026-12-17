@@ -15,6 +15,6 @@ process.env.BOLNA_AGENT_ID = "00000000-0000-0000-0000-000000000001";
 process.env.PROCESS_SECRET = "integration-worker-secret";
 process.env.BOLNA_WEBHOOK_SECRET = "integration-webhook-secret";
 export default defineConfig({
-  test: { environment: "node", include: ["tests/integration/**/*.test.ts"], fileParallelism: false, testTimeout: 15000 },
+  test: { environment: "node", setupFiles: ["tests/wag-fixtures.ts"], include: ["tests/integration/**/*.test.ts"], fileParallelism: false, testTimeout: 15000 },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
 });

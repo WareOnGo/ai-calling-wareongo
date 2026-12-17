@@ -20,7 +20,7 @@ import { RecordDetails } from "../RecordDetails";
 import Link from "next/link";
 import { getRawRecords, getRawFilterOptions, type RawFilters, type RawRow } from "@/lib/raw";
 import { requireAdmin } from "@/lib/auth";
-import { listAssignees } from "@/lib/users";
+import { listAssignmentRoster } from "@/lib/users";
 import { AssignButton } from "../AssignButton";
 import { ApplyButton } from "../ApplyButton";
 import { ColumnChooser } from "../ColumnChooser";
@@ -62,10 +62,10 @@ export default async function RawDataset({
   const filters: RawFilters = { ...parsedFilters.data, page: Number(firstValue(sp.page) || 1) };
 
 
-  const [{ rows, total, page, pages, pageSize, terms }, opts, assignees] = await Promise.all([
+  const [{ rows, total, page, pages, pageSize, terms }, opts, { people: assignees, eligible }] = await Promise.all([
     getRawRecords(user, filters),
     getRawFilterOptions(),
-    listAssignees(),
+    listAssignmentRoster(),
   ]);
 
   const numCols = COLUMNS.length + 1; // + selection column
@@ -76,7 +76,7 @@ export default async function RawDataset({
   return (
     <SelectionProvider key={JSON.stringify(sp)} total={total}>
       <RecordsHeader title="Raw Dataset" icon={<IconDataset size={18}/>} meta={<WalletBalance compact/>} actions={<><BatchActivity/><Freshness updatedAt={new Date().toISOString()}/></>}/>
-      <FilterForm key={JSON.stringify(sp)} applied={sp} action="/dashboard/raw" viewTools={<ColumnChooser/>} actions={<><ExportButton entity="raw"/><AssignButton entity="record" total={total} assignees={assignees}/><QueueForCalling availableLanguages={getConfiguredLanguages()}/></>}>
+      <FilterForm key={JSON.stringify(sp)} applied={sp} action="/dashboard/raw" viewTools={<ColumnChooser/>} actions={<><ExportButton entity="raw"/><AssignButton entity="record" total={total} assignees={eligible}/><QueueForCalling availableLanguages={getConfiguredLanguages()}/></>}>
         <div className="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />

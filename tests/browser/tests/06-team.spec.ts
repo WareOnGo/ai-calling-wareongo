@@ -7,19 +7,18 @@ test.describe("team management @shot", () => {
     expect(heads.join("|")).toContain("Admins");
     expect(heads.join("|")).toContain("Employees");
     expect(heads.join("|")).toContain("No access");
-    // the page says plainly that this list is the access control
-    await expect(page.locator(".callout")).toContainText("who can sign in");
+    await expect(page.locator(".callout")).toContainText("also need Calls access in the WAG dashboard");
     // deactivated user sits under "No access", not mixed into the active list
     await expect(page.locator(".person.is-off")).toHaveCount(1);
     await shot(page, "08-team-admin");
   });
 
-  test("adding someone grants access from one form", async ({ adminPage: page, shot }) => {
+  test("adding someone creates their local membership", async ({ adminPage: page, shot }) => {
     await page.goto("/dashboard/team/access");
     await page.getByRole("button", { name: /Add someone/ }).click();
     await page.locator('.addcard input[type="email"]').fill("newhire@eval.test");
     await page.locator('.addcard input[placeholder="e.g. Priya"]').fill("New Hire");
-    await page.getByRole("button", { name: /Add & grant access/ }).click();
+    await page.getByRole("button", { name: /Add member/ }).click();
     // .people is one list PER GROUP, so scope to the whole directory
     await expect(page.locator(".team")).toContainText("newhire@eval.test", { timeout: 10000 });
     await expect(page.locator(".person").filter({ hasText: "newhire@eval.test" })).toHaveCount(1);
@@ -31,7 +30,7 @@ test.describe("team management @shot", () => {
     const priya = page.locator(".person").filter({ hasText: "priya@eval.test" }).first();
     const sw = priya.locator(".switch");
     await expect(sw).toHaveAttribute("aria-checked", "true");
-    await expect(sw).toContainText("Can sign in");
+    await expect(sw).toContainText("Active");
 
     await sw.click();
     await expect(page.locator(".person").filter({ hasText: "priya@eval.test" }).first().locator(".switch"))

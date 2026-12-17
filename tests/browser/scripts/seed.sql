@@ -13,7 +13,7 @@ truncate callyzer_sync_state, bolna_ai_attempts, bolna_assignments, bolna_app_us
   call_batches, bolna_call_logs,
   raw_phones, raw_phone_numbers, raw_records restart identity cascade;
 
--- These rows ARE the access list: the app no longer reads ALLOWED_EMAILS.
+-- Local accounts and roles. WAG Calls permission is seeded in wag-seed.sql.
 -- bootstrap@eval.test is intentionally absent — it sits in ADMIN_EMAILS so the
 -- bootstrap path can be tested (08-db-gate).
 insert into bolna_app_users (email, name, role, active) values

@@ -3,6 +3,7 @@ import type {PoolClient} from 'pg';
 import {ApiError,bigintId} from './api';
 import {transaction} from './db';
 import {allocationHash} from './assignment-allocation';
+import {wagCallEmails} from './wag-access';
 import { CONTACT_PHONES_SQL } from "./assignment-contacts";
 import {assignmentFiltersSchema} from './filters';
 import {assignmentSelectionQuery} from './assignments';
@@ -34,7 +35,8 @@ async function plan(client:PoolClient,viewer:Viewer,body:BulkAssignmentRequest,l
   const occupied=new Set<string>();
   let active=new Set<string>();
   if(body.action==='reopen'&&candidates.length) {
-    active=new Set((await client.query<{email:string}>('select email from bolna_app_users where active and email=any($1::text[])',[candidates.map(row=>row.assignee)])).rows.map(row=>row.email));
+    const local=await client.query<{email:string}>('select email from bolna_app_users where active and email=any($1::text[])',[candidates.map(row=>row.assignee)]);
+    active=await wagCallEmails(local.rows.map(row=>row.email));
     const contacts=(await client.query<{id:string;phone_last10:string}>(`select a.id::text,c.phone_last10 from bolna_assignments a
       join (${CONTACT_PHONES_SQL}) c using(entity_type,entity_id) where a.id=any($1::bigint[])`,[candidates.map(row=>row.id)])).rows;
     for(const row of candidates)keys.set(row.id,[`entity:${row.entity_type}:${row.entity_id}`]);

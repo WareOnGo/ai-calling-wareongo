@@ -12,6 +12,13 @@ export const DB_URL = process.env.EVAL_DB_URL ?? `postgres://postgres:x@localhos
 if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(DB_URL).hostname)) {
   throw new Error("The browser harness requires a disposable local database");
 }
+// Separate WAG fixture DB with a column-scoped, read-only login.
+export const WAG_DB_NAME = "wag_auth_test";
+const wagUrl = new URL(DB_URL);
+wagUrl.pathname = `/${WAG_DB_NAME}`;
+wagUrl.username = "callongo_wag_reader";
+wagUrl.password = "wag-auth-fixture-only";
+export const WAG_DB_URL = wagUrl.toString();
 
 // The harness mints its own session cookies, so it needs the same secret the app
 // signs with. Value is arbitrary — it just has to match between the two.
@@ -35,9 +42,11 @@ export function appEnv() {
     DATABASE_URL: DB_URL,
     DIRECT_URL: DB_URL,
     DATABASE_SSL: "disable",
+    WAG_DATABASE_URL: WAG_DB_URL,
+    WAG_DATABASE_SSL_CA: "",
     SESSION_SECRET,
-    // ALLOWED_EMAILS is no longer read by the app — access comes from
-    // bolna_app_users (see scripts/seed.sql). ADMIN_EMAILS is bootstrap-only and
+    // WAG Calls grants are seeded separately from bolna_app_users.
+    // ADMIN_EMAILS is bootstrap-only and
     // deliberately set to an address with NO row, so the bootstrap path can be
     // tested without it also granting the normal fixtures their access.
     ADMIN_EMAILS: BOOTSTRAP.email,

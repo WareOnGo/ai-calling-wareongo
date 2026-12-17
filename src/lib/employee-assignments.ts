@@ -1,6 +1,7 @@
 // Preserves the employee task editing contract from main before the visual overhaul.
 // Manual-call workflows continue to use assignments.updateAssignment.
 import { ApiError } from "./api";
+import { requireWagAssignees } from "./assignment-allocation";
 import { query, transaction } from "./db";
 import type { CurrentUser } from "./auth";
 import { getUser } from "./users";
@@ -69,6 +70,7 @@ export async function updateMyWorkAssignment(
       )).rows[0];
       if (!current) throw new ApiError(409, "This assignment changed or is no longer editable. Review your changes before saving.", "ASSIGNMENT_CONFLICT");
       if (current.state !== "open") {
+        if (assignee !== user.email.toLowerCase()) await requireWagAssignees([assignee]);
         const owner = await client.query(`select 1 from (${contactTargets('$1::text', '$2::uuid')}) contacts
           join bolna_assignments a using(entity_type,entity_id)
           where a.state='open' and a.id<>$3::bigint limit 1`, [current.entity_type, current.entity_id, id]);

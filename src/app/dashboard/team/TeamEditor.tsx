@@ -19,14 +19,14 @@ export type Person = {
   name: string | null;
   role: string;
   active: boolean;
+  wagAccess: boolean;
   open: number;
   done: number;
   callyzer_number?: string | null;
   callyzer_tracking_since?: string | null;
 };
 
-// A people directory, not a grid. Every control states its consequence, because
-// this list is what grants and revokes sign-in.
+// Local memberships and roles; WAG Calls permission is checked separately at sign-in.
 export function TeamEditor({
   people, activeAdmins, myEmail,
 }: { people: Person[]; activeAdmins: number; myEmail: string }) {
@@ -47,7 +47,7 @@ export function TeamEditor({
     setFeedback(null);
     try {
       await requestJson("/api/users", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      const text = key === "new" ? `Access granted to ${body.email}` : body.callyzer_number !== undefined ? `Caller link updated for ${key}` : body.active === false ? `Access removed for ${key}` : body.active === true ? `Access restored for ${key}` : `Role updated for ${key}`;
+      const text = key === "new" ? `Member added: ${body.email}` : body.callyzer_number !== undefined ? `Caller link updated for ${key}` : body.active === false ? `Access removed for ${key}` : body.active === true ? `CallOnGo membership activated for ${key}` : `Role updated for ${key}`;
       setFeedback({ key, body, text });
       notify(text);
       refresh();
@@ -122,7 +122,7 @@ export function TeamEditor({
             <span className="spacer" />
             <button type="button" className="btn-text" onClick={() => setOpen(false)}>Cancel</button>
             <button type="submit" className="btn-primary" disabled={busy === "new"}>
-              {busy === "new" ? "Adding…" : "Add & grant access"}
+              {busy === "new" ? "Adding…" : "Add member"}
             </button>
           </div>
           {status("new")}
@@ -132,13 +132,13 @@ export function TeamEditor({
 
       {!open && feedback?.key === "new" && status("new")}
 
-      <FilterForm key={JSON.stringify(filters)} action="/dashboard/team/access" applied={filters} onApply={setFilters} savedViews={false} className="team-directory-tools" labels={{q:"Search",role:"Role",access:"Access"}} formatValue={(key,value)=>key==='role'?(value==='admin'?'Admins':'Employees'):key==='access'?(value==='active'?'Can sign in':'Access removed'):value}
-        actions={<span role="status">{filtered ? `${matching.length} of ${people.length} members` : `${people.filter(person => person.active).length} with access · ${people.length} members`}</span>}>
+      <FilterForm key={JSON.stringify(filters)} action="/dashboard/team/access" applied={filters} onApply={setFilters} savedViews={false} className="team-directory-tools" labels={{q:"Search",role:"Role",access:"Access"}} formatValue={(key,value)=>key==='role'?(value==='admin'?'Admins':'Employees'):key==='access'?(value==='active'?'Active':'Access removed'):value}
+        actions={<span role="status">{filtered ? `${matching.length} of ${people.length} members` : `${people.filter(person => person.active).length} active · ${people.length} members`}</span>}>
         <div className="search"><input name="q" aria-label="Search team members" type="search" placeholder="Search by name or email…" defaultValue={search}/></div>
         <FiltersToggle count={countFilters(filters,["role","access"])}/><ApplyButton/>
         <FilterPanel groups={[{label:"Access",content:<>
           <SelectFilter name="role" label="Role" ariaLabel="Filter by role" applied={filters} any="All roles" options={[{value:"admin",label:"Admins"},{value:"employee",label:"Employees"}]}/>
-          <SelectFilter name="access" label="Access" ariaLabel="Filter by access" applied={filters} any="All members" options={[{value:"active",label:"Can sign in"},{value:"removed",label:"Access removed"}]}/>
+          <SelectFilter name="access" label="Access" ariaLabel="Filter by access" applied={filters} any="All members" options={[{value:"active",label:"Active"},{value:"removed",label:"Access removed"}]}/>
         </>}]}/>
       </FilterForm>
       {!matching.length && filtered && <p className="team-no-matches">No members match these filters. Try another name, role or access status.</p>}
@@ -173,6 +173,7 @@ export function TeamEditor({
                         {isMe && <span className="you">you</span>}
                       </span>
                       <span className="person-email">{p.email}</span>
+                      {p.active && !p.wagAccess && <strong className="person-email">No WAG Calls access</strong>}
                     </span>
 
                     <span className="person-load">
@@ -208,7 +209,7 @@ export function TeamEditor({
                       <span className="switch-track"><span className="switch-knob" /></span>
                       <span className="switch-label">
                         {p.active
-                          ? <>{locked ? <IconLock size={12} /> : <IconCheck size={12} />} Can sign in</>
+                          ? <>{locked ? <IconLock size={12} /> : <IconCheck size={12} />} Active</>
                           : "No access"}
                       </span>
                     </button>

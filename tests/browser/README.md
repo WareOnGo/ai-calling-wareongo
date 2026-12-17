@@ -2,6 +2,17 @@
 
 This version-controlled Playwright harness drives the real app with deterministic synthetic PostgreSQL fixtures and signed test sessions. It includes its own dependency lockfile; generated screenshots, traces, reports and dependencies are ignored.
 
+`db:up` also creates a separate local `wag_auth_test` database. Each browser test
+reseeds its synthetic WAG roster alongside the CallOnGo fixtures. The app connects
+to WAG as a read-only role with access to just the four authorization columns.
+`47-wag-permissions.spec.ts` covers grant/revoke on an existing session, WAG
+deactivation, missing/duplicate identities, inherited entry for WAG admins,
+unchanged CallOnGo roles, bootstrap and local-account bypass attempts, and failed
+WAG lookups. It also checks readiness, blocked assignment saves after revocation,
+reopening through each workflow and preservation of existing work.
+The volume browser tests use the synthetic performance roster. No deployed
+roster or credentials are used.
+
 Main preserves the employee My Work layout and editing contract. Its active checks
 are `05-employee-work`, `11-ux-recovery`, `14-my-work-filters` and
 `employee-preservation`. Tests for the deferred employee manual-call form and

@@ -3,6 +3,7 @@ import { aiAttemptsExistSql, aiAttemptSummarySql, type AiAttemptSummary } from "
 import { warehouseIdsSql, warehouseMatchSql } from './warehouse-contacts';
 import { categoryWhere, filterValues, type FilterValue } from "./filter-values";
 import { ApiError } from "./api";
+import { requireWagAssignees } from "./assignment-allocation";
 import { query, transaction } from "@/lib/db";
 import type { CurrentUser } from "@/lib/auth";
 import { contactTargets, type EntityType, type Outcome, type AssignmentState } from "@/lib/scope";
@@ -74,12 +75,18 @@ export async function updateAssignment(
   return transaction(async client => {
   if (patch.state === 'open') await client.query("select pg_advisory_xact_lock(81620404)");
   await client.query("select set_config('bolna.actor',$1,true)",[user.email.toLowerCase()]);
-  const current=(await client.query<AssignmentRow & {entity_type:EntityType;entity_id:string}>(`select * from bolna_assignments where id=$1 and state<>'dropped'
+  const current=(await client.query<AssignmentRow & {entity_type:EntityType;entity_id:string;assignee:string}>(`select * from bolna_assignments where id=$1 and state<>'dropped'
     and ($2::boolean or assignee=$3) and revision=$4 for update`,[id,user.isAdmin,user.email.toLowerCase(),patch.revision])).rows[0];
   if(!current)throw new ApiError(409,"Assignment changed or is no longer editable. Refresh to review the latest version.");
   // The shared legacy deployment can leave the ownership trigger disabled.
   // Enforce reopening here, under the same lock used by assignment allocation.
   if(patch.state==='open' && current.state!=='open') {
+    if (user.isAdmin && current.assignee !== user.email.toLowerCase()) {
+      if (!(await client.query("select 1 from bolna_app_users where email=$1 and active", [current.assignee])).rowCount) {
+        throw new ApiError(409, "This caller is inactive.");
+      }
+      await requireWagAssignees([current.assignee]);
+    }
     const registered=await client.query('select 1 from bolna_warehouse_matches where entity_type=$1 and entity_id=$2 limit 1',[current.entity_type,current.entity_id]);
     if(registered.rowCount)throw new ApiError(409,'This number has a warehouse already added to DB and cannot be reopened.','WAREHOUSE_ALREADY_ADDED');
     const owner=await client.query(`select 1 from (${contactTargets('$1::text','$2::uuid')}) contacts

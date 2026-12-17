@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     callyzer_since: body.callyzer_since,
   });
 
-  // A row here IS the access grant — no env allowlist to keep in sync any more.
+  // Local account only; shared auth also requires current WAG Calls permission.
   return NextResponse.json({ ok: true, user });
   } catch (error) { return apiError(error); }
 }

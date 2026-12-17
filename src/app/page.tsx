@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 const ERRORS: Record<string, string> = {
-  not_allowed: "That Google account isn't on the access list.",
+  not_allowed: "Access is not enabled for this Google account. Ask an admin to check WAG Calls access and your CallOnGo membership.",
   access_unavailable: "Sign-in is temporarily unavailable. Please try again shortly.",
   email_not_verified: "Your Google email isn't verified.",
   oauth_not_configured: "Sign-in isn't configured on the server.",

@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth";
 import { getWorkload, listUsers } from "@/lib/users";
+import { wagCallEmails } from "@/lib/wag-access";
 import { TeamEditor, type Person } from "../TeamEditor";
 import { TeamHeader } from "../TeamHeader";
 
@@ -15,7 +16,9 @@ export default async function TeamAccess() {
     if (row.state === "done") count.done += row.n;
     counts.set(row.assignee, count);
   }
-  const people: Person[] = users.map(user => ({ ...user, open: counts.get(user.email)?.open ?? 0, done: counts.get(user.email)?.done ?? 0 }));
+  const allowed = await wagCallEmails(users.map(user => user.email));
+  const people: Person[] = users.map(user => ({ ...user, wagAccess: allowed.has(user.email),
+    open: counts.get(user.email)?.open ?? 0, done: counts.get(user.email)?.done ?? 0 }));
   const activeAdmins = people.filter(person => person.active && person.role === "admin").length;
   return <><TeamHeader view="access"/><div className="team-page team-access-page"><TeamEditor people={people} activeAdmins={activeAdmins} myEmail={me.email}/></div></>;
 }

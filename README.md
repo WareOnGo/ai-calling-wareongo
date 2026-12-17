@@ -562,10 +562,16 @@ Through that API, new or changed warehouse references must be positive integers.
 references remain visible, exportable and included in historical reporting, with
 quality flags. Unmatched legacy call-row Added/WH values remain visible separately.
 
-### The database grants access
+### WAG permission and local membership
 
-Google OAuth verifies identity and email verification. `bolna_app_users` then
-decides access and role on subsequent requests:
+Google OAuth verifies identity and email verification. Login and every protected
+page/API request first check WAG's `VerifiedNumber` roster using the Google email.
+Exactly one case-insensitive match must be active and have `callDashboardAccess`
+or `adminAccess`. Missing, inactive or ambiguous identities are denied. WAG
+administrators who only appear in an environment list need an explicit database
+grant. CallOnGo's own `ADMIN_EMAILS` cannot bypass WAG.
+
+After WAG permits entry, `bolna_app_users` supplies local membership and role:
 
 | Account state | Result |
 |---|---|
@@ -574,8 +580,8 @@ decides access and role on subsequent requests:
 | No row | Deny, except for the bootstrap rule. |
 | Database lookup fails | Deny access. |
 
-`ADMIN_EMAILS` bootstraps an email **only when that email has no user row and no
-active admin exists**. Existing inactive or employee rows take precedence; this
+`ADMIN_EMAILS` bootstraps an email **only when WAG permits it, that email has no
+local user row and no active local admin exists**. Existing inactive or employee rows take precedence; this
 variable does not promote or reactivate them. Create an active admin row through
 Team after first sign-in. Once an active admin exists, bootstrap cannot admit
 additional accounts. `ALLOWED_EMAILS` is unused.
@@ -583,6 +589,24 @@ additional accounts. `ALLOWED_EMAILS` is unused.
 User-management guards reject self-demotion/self-deactivation and removing the
 last active admin. Account state is rechecked per request, so access changes
 require neither a redeploy nor a new session cookie.
+
+Set the server-only `WAG_DATABASE_URL` to a read-only WAG connection. The reader
+needs schema usage and column SELECT on `public."VerifiedNumber"` for `email`,
+`is_active`, `"callDashboardAccess"`, and `"adminAccess"`. Remote connections verify
+TLS; `WAG_DATABASE_SSL_CA` supplies a custom CA when needed. Loopback connections
+support local PostgreSQL without TLS. The existing caller database and warehouse
+sync connection are not used as fallbacks. Missing configuration or an unavailable
+WAG database denies access; OAuth reports temporary unavailability.
+
+Before deploying this gate, compare active CallOnGo members with the WAG roster
+and grant Calls to the intended callers through the WAG dashboard. Keep the same
+email in both systems. Granting WAG Calls does not create a local membership or
+change the caller's role, and editing CallOnGo membership does not grant WAG
+permission. No roster synchronization or data migration runs automatically.
+
+Revoking access preserves ownership and history. Admins can still see the work,
+unassign it, or transfer it to an eligible caller. The assignment dialog excludes
+unavailable callers. The server checks the roster again on preview, save and reopen.
 
 ### Session and authorization boundaries
 
@@ -751,8 +775,9 @@ The app serves on `http://localhost:3000`. In another terminal:
 curl --fail-with-body http://localhost:3000/api/health
 ```
 
-Health checks database access and the event relation, not the complete dashboard
-schema and reports expired/exhausted job counts. The database also needs `bolna_call_analysis`, user/assignment tables,
+Health checks the event and job tables and verifies that the WAG reader can see
+at least one eligible roster identity. HTTP 503 indicates a dependency failure.
+The database also needs `bolna_call_analysis`, user/assignment tables,
 and required extensions. First sign-in does not auto-create a user row: a
 bootstrap admin should create their own active admin row in Team.
 
@@ -770,6 +795,8 @@ in environment configuration, not committed files.
 | Variable | Requirement/default | Actual use |
 |---|---|---|
 | `DATABASE_URL` | Required by the app | Runtime Postgres connection, normally through the Supabase pooler. |
+| `WAG_DATABASE_URL` | Required | Server-only, read-only permission lookup for login and assignment. |
+| `WAG_DATABASE_SSL_CA` | Optional | PEM certificate authority for a private WAG server. |
 | `DIRECT_URL` | Required for Prisma commands | DDL/session-capable connection; no `DATABASE_URL` fallback in `prisma.config.ts`. Private Node scripts prefer it when present. |
 | `SHADOW_DATABASE_URL` | Optional | Disposable schema-replay database for Prisma operations that need one. |
 | `BOLNA_WEBHOOK_SECRET` | Required for capture | Query `token` or `x-webhook-secret` header. |
@@ -860,7 +887,7 @@ non-admin requests; ordinary session guards return 401.
 | GET, POST | `/api/process` | Process secret | Claim and process due events. |
 | GET, POST | `/api/enrich` | Process secret | Infer eligible missing/stale call analysis. |
 | GET, POST | `/api/district` | Process secret | Fill missing inferred districts. |
-| GET | `/api/health` | None | Database connectivity and pending/failed event count. |
+| GET | `/api/health` | None | Local database, event counts and WAG reader readiness. |
 | GET | `/api/raw/queue` | Admin | Resolve filtered calling candidates and counts. |
 | POST | `/api/raw/dispatch` | Admin; `intentKey` and `confirm: true` | Create and schedule per-language batches. UI sends `routingMode`; omission retains legacy Hindi-only behavior. |
 | GET | `/api/batches` | Admin | Latest 20 batches, errors and received-result counts. |

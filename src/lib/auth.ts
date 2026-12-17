@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { makeToken, verifyToken, SESSION_MAX_AGE } from "./session";
 import { getUser, countActiveAdmins } from "@/lib/users";
+import { hasWagCallAccess } from "./wag-access";
 
 const COOKIE_NAME = "bp_session";
 const MAX_AGE = SESSION_MAX_AGE;
@@ -39,8 +40,8 @@ function emailSet(envVar: string): Set<string> {
   );
 }
 
-// ALLOWED_EMAILS is gone: access is granted by a bolna_app_users row, not by env.
-// ADMIN_EMAILS survives only as the bootstrap escape hatch below.
+// WAG permission is required alongside the local account. ADMIN_EMAILS only
+// bootstraps a CallOnGo role; it never bypasses the WAG check.
 
 export async function setSessionEmail(email: string): Promise<void> {
   const c = await cookies();
@@ -68,7 +69,8 @@ export async function getSessionEmail(): Promise<string | null> {
 }
 
 /**
- * THE access decision. `bolna_app_users` is the only thing that grants access:
+ * WAG must grant Calls access to an active, unique roster identity first.
+ * `bolna_app_users` then supplies the local account state and role:
  *
  *   row + active   -> in, role from the row
  *   row + inactive -> out (offboarding without touching env or redeploying)
@@ -84,6 +86,7 @@ export async function getSessionEmail(): Promise<string | null> {
  */
 async function resolveAccess(email: string): Promise<CurrentUser | null> {
   const e = email.toLowerCase();
+  if (!(await hasWagCallAccess(e))) return null;
   const row = await getUser(e);
   if (row) {
     if (!row.active) return null;
@@ -100,7 +103,7 @@ export async function canSignIn(email: string): Promise<boolean> {
   return (await resolveAccess(email)) !== null;
 }
 
-// cache() → one access resolution (normally one query) per request.
+// cache() deduplicates within a render; permissions are never cached across requests.
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const email = await getSessionEmail();
   if (!email) return null;

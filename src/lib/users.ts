@@ -1,9 +1,10 @@
 import { ApiError } from "./api";
+import { wagCallEmails } from "./wag-access";
 import { query, transaction } from "@/lib/db";
 import { callyzerAccount, normalizeEmployeeNumber, trackingStart, type CallyzerDevice } from "./callyzer";
 
-// bolna_app_users is THE access list. A row here is what lets someone sign in, and
-// its role is what makes them an admin — there is no env allowlist any more.
+// bolna_app_users supplies local account state and roles. Sign-in also requires
+// current Calls permission in WAG; this table cannot grant or bypass it.
 //
 // The one exception is bootstrap: ADMIN_EMAILS still applies while this table has no
 // active admin, otherwise an empty table would lock everyone out of the very page
@@ -31,13 +32,19 @@ export async function listUsers(): Promise<AppUser[]> {
   return res.rows;
 }
 
-/** Active team members — shared by assignment and Called By dropdowns. */
+/** Keep existing owners visible in filters and admin work views after WAG revocation. */
 export async function listAssignees(): Promise<AppUser[]> {
   const res = await query<AppUser>(
     `select email, name, role, active from bolna_app_users
       where active order by coalesce(nullif(name, ''), email)`,
   );
   return res.rows;
+}
+
+export async function listAssignmentRoster() {
+  const people = await listAssignees();
+  const allowed = await wagCallEmails(people.map(person => person.email));
+  return { people, eligible: people.filter(person => allowed.has(person.email)) };
 }
 
 /**
