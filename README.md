@@ -93,7 +93,7 @@ flowchart TD
 
 | Component | Implementation | Design reason |
 |---|---|---|
-| Web application | Next.js 16.4 App Router, React 19, TypeScript | Keep dashboard rendering and server operations in one deployment. Webpack remains the development/build bundler. |
+| Web application | Next.js 16.5 App Router, React 19, TypeScript | Keep dashboard rendering and server operations in one deployment. Webpack remains the development/build bundler. |
 | Runtime | Node.js route handlers; Vercel-oriented configuration | Database connections, crypto, and external API calls stay on the server. |
 | Runtime database access | Parameterized SQL through `pg` | Keep explicit control over queue locking, joins, upserts, and filtered exports. |
 | Database | Supabase Postgres | Store listings, call history, workflow, and the processing queue together. |
@@ -753,6 +753,10 @@ conflicting edits from different tabs or users.
   dashboard access.
 - Bolna credentials for dispatch/backfill and an OpenAI key for inference when
   those features are needed.
+
+The npm override for `@prisma/config@7.10.1` selects `effect@3.22.1` to fix
+[GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw).
+Remove it when Prisma resolves a patched version on its own.
 
 ### Run against an already provisioned database
 

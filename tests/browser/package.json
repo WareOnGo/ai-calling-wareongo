@@ -17,7 +17,7 @@
     "render:dashboard": "node scripts/render-dashboard.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.49.0",
-    "pg": "^8.13.1"
+    "@playwright/test": "^1.66.1",
+    "pg": "^8.23.1"
   }
 }
