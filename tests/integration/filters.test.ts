@@ -3,7 +3,7 @@ import { beforeAll,beforeEach,afterAll,it,expect,vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { query,getPool } from '@/lib/db';
 import { getCalls,getCallIds,getCallDetailsByIds,callsExportQuery,countCalls } from '@/lib/calls';
-import { getRawRecords,getRawRecordIds,getRawRecordsByIds,rawExportQuery,getRawQueueRows } from '@/lib/raw';
+import { getRawRecords,getRawRecordIds,getRawRecordsByIds,rawExportQuery,getRawQueueRows,type RawFilters } from '@/lib/raw';
 import { resolveAssignment,assignmentRequestSchema } from '@/lib/assignment-request';
 import { listAssignments,matchingAssignmentTotals } from '@/lib/assignments';
 import { toCallFilters,toRawFilters,assignmentFiltersSchema } from '@/lib/filters';
@@ -57,6 +57,93 @@ it('raw repeated Last Result values survive all matching queue, export and assig
  expect(await exported(rawExportQuery(admin,f))).toEqual(expected);
  const queued=await getRawQueueRows(admin,f);expect(queued.rows.map(r=>r.id).sort()).toEqual(expected);
  const resolved=await resolveAssignment(assignmentRequestSchema.parse({entity_type:'record',assignee:employee.email,filters:f}),admin);expect(resolved.options.ids.sort()).toEqual(expected);
+});
+it('shares negative Raw filters in one read and keeps simple and employee grids on the existing path', async () => {
+  const reads = vi.spyOn(getPool(), 'query');
+  try {
+    for (const filters of [
+      { assignment_state: 'unassigned' }, { assignment_state: 'never' }, { assignee: 'none' },
+      { assignee: ['none', employee.email] }, { warehouse_match: 'no' },
+      { state: ['Karnataka'], warehouse_match: 'no', assignment_state: 'unassigned' },
+    ] satisfies RawFilters[]) {
+      reads.mockClear();
+      await getRawRecords(admin, filters);
+      expect(reads, JSON.stringify(filters)).toHaveBeenCalledTimes(1);
+    }
+    for (const filters of [{}, { state: 'Karnataka' }, { assignee: employee.email }, { assignment_state: 'open' }]) {
+      reads.mockClear();
+      await getRawRecords(admin, filters);
+      expect(reads, JSON.stringify(filters)).toHaveBeenCalledTimes(2);
+    }
+    for (const assignment_state of ['unassigned', 'never']) {
+      reads.mockClear();
+      await getRawRecords(admin, { assignment_state });
+      const baseline = reads.mock.calls[0];
+      for (const assignee of ['none', [employee.email, 'none']]) {
+        reads.mockClear();
+        await getRawRecords(admin, { assignment_state, assignee });
+        expect(reads.mock.calls).toEqual([baseline]);
+      }
+    }
+    reads.mockClear();
+    const hidden = await getRawRecords(employee, { assignee: 'none', warehouse_match: 'no' });
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(hidden).toMatchObject({ total: 0, rows: [] });
+  } finally {
+    reads.mockRestore();
+  }
+});
+
+it('clamps negative-filter pages in numeric area and UUID order, retaining the exact grid projection', async () => {
+  await query('update raw_records set area_sqft=900 where id=any($1::uuid[])', [[ids[0], ids[1]]]);
+  await query("update bolna_call_logs set transcript=repeat('x',500), notes=repeat('y',500)");
+  const expected = await getRawRecords(admin, {});
+  expect(expected.rows.map(r => r.id)).toEqual([ids[2], ...ids.slice(0, 2).sort(), ids[3]]);
+  const filters = { assignment_state: 'unassigned', warehouse_match: 'no' } as const;
+  for (const [requested, pageSize, page] of [
+    [-5, 3, 1], [1.9, 3, 1], [2, 3, 2], [999, 2, 2], [Number.MAX_VALUE, 1, 4], [NaN, 2, 1],
+  ]) {
+    const result = await getRawRecords(admin, { ...filters, page: requested, pageSize });
+    expect(result).toStrictEqual({
+      total: 4, page, pages: Math.ceil(4 / pageSize), pageSize, terms: [],
+      rows: expected.rows.slice((page - 1) * pageSize, page * pageSize),
+    });
+  }
+  expect(await getRawRecords(admin, { ...filters, pageSize: 500 })).toStrictEqual({ ...expected, pageSize: 100 });
+  expect(await getRawRecords(admin, { ...filters, state: 'Missing', pageSize: 0, page: 999 }))
+    .toStrictEqual({ rows: [], page: 1, pages: 1, pageSize: 1, total: 0, terms: [] });
+});
+
+it('keeps retained call ownership, phone aliases, dropped history and mixed caller choices consistent across Raw readers', async () => {
+  await query('insert into raw_phones(master_id,phone_id,is_primary) select $1,phone_id,false from raw_phones where master_id=$2', [ids[1], ids[0]]);
+  await query('update bolna_call_logs set to_number=null where id=$1', [ids[2]]);
+  await seedLegacyAssignments(`insert into bolna_assignments(entity_type,entity_id,assignee,assigned_by,state)
+    values ('record',$1,$4,$5,'open'), ('call',$2,$4,$5,'done'), ('record',$3,$4,$5,'dropped')`,
+    [ids[0], ids[2], ids[3], employee.email, admin.email]);
+  const cases: [RawFilters, string[]][] = [
+    [{ assignment_state: 'unassigned' }, [ids[3]]],
+    [{ assignment_state: 'never' }, []],
+    [{ assignment_state: 'unassigned', assignee: 'none' }, [ids[3]]],
+    [{ assignment_state: 'unassigned', assignee: ['none', employee.email] }, [ids[3]]],
+    [{ assignment_state: 'unassigned', assignee: employee.email }, []],
+    [{ assignment_state: 'never', assignee: ['none', employee.email] }, []],
+    [{ assignment_state: 'open', assignee: ['none', employee.email] }, [ids[1], ids[0]]],
+    [{ assignee: 'none' }, [ids[3]]],
+    [{ assignee: ['none', employee.email] }, [ids[1], ids[0], ids[3]]],
+    [{ assignee: ['none', employee.email], assignment_state: 'done' }, [ids[2]]],
+    [{ warehouse_match: 'no', state: ['Delhi', 'Karnataka'], assignment_state: 'unassigned', q: '  Delhi  ' }, [ids[3]]],
+  ];
+  for (const [filters, expected] of cases) {
+    const grid = await getRawRecords(admin, filters);
+    expect(grid.rows.map(row => row.id), JSON.stringify(filters)).toEqual(expected);
+    expect(grid.total).toBe(expected.length);
+    expect(grid.terms).toEqual(filters.q ? ['Delhi'] : []);
+    expect((await getRawRecordIds(admin, filters, 100)).ids).toEqual(expected);
+    const csv = rawExportQuery(admin, filters);
+    expect((await query(csv.sql, csv.params)).rows.map(row => row.id)).toEqual(expected);
+  }
+  const employeeGrid = await getRawRecords(employee, { warehouse_match: 'no', assignee: 'none' });
+  expect(employeeGrid.rows.map(row => row.id)).toEqual([ids[0]]);
 });
 it('city/source/size predicates must match the same listing, while all source cities remain visible',async()=>{
  const extra=randomUUID();await query("insert into raw_records(id,source,source_record_id,city,state,area_sqft) values ($1::uuid,'delta',$1::text,'Mumbai','Maharashtra',9000)",[extra]);

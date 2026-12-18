@@ -45,6 +45,10 @@ it('matches the entire raw dataset, including unassigned duplicate listings and 
   expect((await query('select entity_id from bolna_assignments')).rows).toEqual([{entity_id:fresh}]);
   expect((await getRawRecords(admin,{})).rows.find(r=>r.id===b)?.warehouse_ids).toEqual([501]);
   expect((await getRawRecords(admin,{wh_id:'501',warehouse_match:'yes'})).rows.map(r=>r.id).sort()).toEqual([a,b].sort());
+  const unmatched = await getRawRecords(admin, { state: 'Delhi', warehouse_match: 'no', pageSize: 1, page: 999 });
+  expect(unmatched).toMatchObject({ total: 1, pages: 1, page: 1, rows: [{ id: fresh, warehouse_ids: [] }] });
+  expect(await getRawRecords(admin, { state: 'Delhi', warehouse_match: 'no', assignment_state: 'unassigned' }))
+    .toMatchObject({ total: 0, pages: 1, page: 1, rows: [] });
 });
 
 it('backfills single IDs and flags, preserves notes and status, and retains every ambiguous warehouse ID',async()=>{

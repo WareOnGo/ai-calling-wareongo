@@ -221,28 +221,72 @@ function buildFilter(viewer: Viewer, f: RawFilters): { whereSql: string; params:
   return { whereSql, params, terms };
 }
 
+const GRID_ORDER = "r.area_sqft desc nulls last, r.id";
+
+// Both plans enrich only the selected page. The assignment join may append
+// employee scope parameters, so build it after the count on the simple path.
+function gridFrom(viewer: Viewer, params: unknown[]) {
+  return `from page_rows r ${GRID_CALLS_JOIN} ${currentAssignmentLateral("record", "r.id", viewer, params)}
+       order by ${GRID_ORDER}`;
+}
+
 export async function getRawRecords(viewer: Viewer, f: RawFilters) {
-  const { whereSql, params, terms } = buildFilter(viewer, f);
+  const excludesAssigned = f.assignment_state === "unassigned" || f.assignment_state === "never";
+  const includesUnassigned = viewer.isAdmin && filterValues(f.assignee).includes("none");
+  // Both states already satisfy the "none" choice in the caller list, even
+  // when it also includes named callers. A named-only list still restricts rows.
+  const gridFilters = excludesAssigned && includesUnassigned ? { ...f, assignee: undefined } : f;
+  const { whereSql, params, terms } = buildFilter(viewer, gridFilters);
   const requestedPage = Number.isFinite(f.page) ? Math.max(1, Math.floor(f.page!)) : 1;
   const pageSize = Number.isFinite(f.pageSize) ? Math.max(1, Math.min(100, Math.floor(f.pageSize!))) : RAW_PAGE_SIZE;
+  const pagination = (total: number) => {
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    return { total, page: Math.min(requestedPage, pages), pageSize, pages, terms };
+  };
+
+  // Negative ownership and warehouse checks expand phone aliases. Share that
+  // work across count and page, but keep simple pages on bolna_raw_page_order.
+  const reuseMatches = viewer.isAdmin && (excludesAssigned || includesUnassigned || f.warehouse_match === "no");
+  if (reuseMatches) {
+    const size = `$${params.push(pageSize)}::bigint`;
+    const pageIndex = `$${params.push(Math.min(requestedPage - 1, Number.MAX_SAFE_INTEGER))}::bigint`;
+    const result = await query<RawRow & { match_count: string }>(
+      `with matches as materialized (
+         select r.id, r.area_sqft from raw_records r ${whereSql}
+       ), totals as (
+         select count(*) as n from matches
+       ), page_rows as materialized (
+         select r.* from raw_records r join (
+           select r.id from matches r order by ${GRID_ORDER}
+           limit ${size}
+           offset (select least(${pageIndex}, greatest(n - 1, 0) / ${size}) * ${size} from totals)
+         ) page_ids on page_ids.id = r.id
+       )
+       select (select n::text from totals) as match_count, ${GRID_SELECT}
+       ${gridFrom(viewer, params)}`,
+      params,
+    );
+    // The offset is clamped to the last page in the same snapshot. Only an
+    // empty match set can return no rows.
+    const total = Number(result.rows[0]?.match_count ?? 0);
+    const rows = result.rows.map(({ match_count, ...row }) => row);
+    return { rows, ...pagination(total) };
+  }
 
   const countRes = await query<{ n: string }>(
     `select count(*)::text n from raw_records r ${whereSql}`,
     params,
   );
-  const total = Number(countRes.rows[0].n);
-  const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
-  const offset = (page - 1) * pageSize;
-
+  const info = pagination(Number(countRes.rows[0].n));
+  const offset = (info.page - 1) * pageSize;
   const rowsRes = await query<RawRow>(
     `with page_rows as materialized (select r.* from raw_records r ${whereSql}
-       order by r.area_sqft desc nulls last, r.id limit ${pageSize} offset ${offset})
+       order by ${GRID_ORDER} limit ${pageSize} offset ${offset})
      select ${GRID_SELECT}
-       from page_rows r ${GRID_CALLS_JOIN} ${currentAssignmentLateral("record", "r.id", viewer, params)}
-       order by r.area_sqft desc nulls last, r.id`,
+       ${gridFrom(viewer, params)}`,
     params,
   );
-  return { rows: rowsRes.rows, total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)), terms };
+  return { rows: rowsRes.rows, ...info };
 }
 
 // Export rows carry the full source metadata JSON on top of the grid columns. Kept

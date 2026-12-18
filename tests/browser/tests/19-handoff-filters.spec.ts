@@ -40,6 +40,27 @@ test('page jump rejects invalid bounds and preserves repeated filters across rel
  await page.getByRole('link',{name:'Next',exact:true}).click();await expect(page).toHaveURL(/page=3/);expect(new URL(page.url()).searchParams.getAll('source')).toHaveLength(2);
  await page.reload();await expect(page.getByLabel('Go to page',{exact:true})).toHaveValue('3');
 });
+test('Raw unassigned listings without a warehouse keep their filters and last page after reload', async ({ adminPage: page }) => {
+  sql(`insert into raw_records(source,source_record_id,owner_name,state,area_sqft)
+    select 'raw-pages',i::text,'Test owner '||i,'Karnataka',1000-i from generate_series(1,103) i`);
+  const filters = 'source=raw-pages&state=Karnataka&assignment_state=unassigned&warehouse_match=no&assignee=none&assignee=priya%40eval.test';
+  await page.goto(`/dashboard/raw?${filters}&page=999`);
+  const rows = page.locator('table.sheet tbody tr');
+  await expect(page.getByLabel('Go to page', { exact: true })).toHaveValue('3');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first().locator('.rownum')).toHaveText('101');
+  await expect(rows.last()).toContainText('Test owner 103');
+  await page.getByRole('link', { name: 'Previous', exact: true }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await page.reload();
+  const params = new URL(page.url()).searchParams;
+  const expected = new URLSearchParams(filters);
+  for (const key of new Set(expected.keys())) expect(params.getAll(key)).toEqual(expected.getAll(key));
+  await expect(rows).toHaveCount(50);
+  await expect(rows.first().locator('.rownum')).toHaveText('51');
+  await page.goto(`/dashboard/raw?${filters}&min_area=2000`);
+  await expect(page.getByText('No records match these filters.', { exact: false })).toBeVisible();
+});
 test('Calls property filters and assignment multiple categories render correct rows',async({adminPage:page})=>{
  await page.goto('/dashboard/calls?city=Rajkot&area_basis=built_up&min_area=12000&max_area=12000&rent_mentioned=yes');await expect(page.locator('table.sheet tbody').first().locator('tr')).toHaveCount(1);await expect(page.locator('table.sheet tbody').first()).toContainText('Raghav Sharma');
  await page.goto('/dashboard/assignments?assignee=priya%40eval.test&assignee=raj%40eval.test&state=open&state=done');await expect(page.locator('table.sheet tbody').first().locator('tr')).toHaveCount(4);
