@@ -11,7 +11,7 @@ export function WorkContext({ context, loading = false }: { context?: WorkItem["
   return <dl className="work-context" aria-label="Property details">
     {facts.map(key => <div className="work-fact" key={key}>
       <dt>{labels[key]}</dt>
-      <dd>{loading ? <span className="skeleton" style={{ width: key === "area" ? 70 : 55, height: 11 }} /> : context?.[key]}</dd>
+      <dd>{loading ? <span className="skeleton" style={{ width: key === "area" ? 56 : 36, height: 11 }} /> : context?.[key]}</dd>
     </div>)}
   </dl>;
 }

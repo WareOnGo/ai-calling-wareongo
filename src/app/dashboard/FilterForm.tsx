@@ -98,7 +98,7 @@ export function FilterForm({ action, applied, children, className = "", preserve
       apply(params);
     }} aria-busy={pending}><div className="toolbar-search">{children}</div>{(viewTools || savedViews) && <div className="toolbar-view">{viewTools}{savedViews && <SavedViews path={action} applied={applied} preserveKeys={preserveKeys}/>}</div>}{actions && <div className="toolbar-actions">{actions}</div>}</form>
     {(active.length > 0 || dirty || transitioning) && <div className="applied-filters" aria-label="Applied filters">
-      {active.map(([key,value]) => <button type="button" className="filter-tag" key={`${key}:${value}`} disabled={pending} onClick={() => remove(key,value)} aria-label={`Remove ${labelFor(key)} filter: ${value}`}>{labelFor(key)}: {formatValue(key, value!)}<span aria-hidden="true">×</span></button>)}
+      {active.map(([key,value]) => <button type="button" className="filter-tag" data-filter={key} key={`${key}:${value}`} disabled={pending} onClick={() => remove(key,value)} aria-label={`Remove ${labelFor(key)} filter: ${value}`}>{labelFor(key)}: {formatValue(key, value!)}<span aria-hidden="true">×</span></button>)}
       {active.length > 0 && <button type="button" className="btn-text" disabled={pending} onClick={() => remove()}>Clear filters</button>}
       <span className="muted" role="status">{transitioning ? "Updating results…" : dirty ? "Changes ready to apply" : ""}</span>
     </div>}

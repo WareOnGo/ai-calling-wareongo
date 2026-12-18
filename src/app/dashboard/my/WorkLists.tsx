@@ -1,5 +1,5 @@
 "use client";
-import { WorkColumns, WorkHeaders, WorkLegend, WorkStatusBar, WorkResultSummary } from "./WorkTableStructure";
+import { WorkTitle, WorkColumns, WorkHeaders, WorkLegend, WorkStatusBar, WorkResultSummary } from "./WorkTableStructure";
 import { WorkFilters } from "./WorkFilters";
 import { AssignmentBrief } from "./AssignmentBrief";
 import { WorkContext } from "./WorkContext";
@@ -13,7 +13,6 @@ import { EmployeePerspective, type WorkEmployee } from "./EmployeePerspective";
 import { useWorkRowConfirmation, type ConfirmWorkRow } from "./EmployeeRowConfirmation";
 import { CopyText } from "./classic/CopyText";
 import { RecordDetails } from "./classic/RecordDetails";
-import { Freshness } from "../DashboardUI";
 import { IconClipboard } from "../icons";
 import { WarehouseNotice } from "../WarehouseNotice";
 
@@ -78,7 +77,7 @@ function WorkListContents({ records, calls, totals, matchingTotals, filters, ass
     return workHref(filters, { records_page: String(entity === "record" ? page : records.page), calls_page: String(entity === "call" ? page : calls.page) });
   }
   return <>
-    <div className="page-title"><span className="pt-icon"><IconClipboard size={18} /></span>My Work<span className="title-sub">{total ? open ? `${open} still to do` : "all caught up" : ""}</span><Freshness updatedAt={updatedAt} /></div>
+    <WorkTitle total={total} open={open} updatedAt={updatedAt} />
     {employees && <EmployeePerspective employees={employees} filters={filters} />}
     <WorkStatusBar filters={filters} total={matchingTotal} open={matchingOpen} employeeName={employeeName} />
     <WorkFilters filters={filters} assigners={assigners} />

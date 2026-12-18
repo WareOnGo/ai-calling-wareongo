@@ -37,7 +37,7 @@ export function HubCards({ isAdmin, open = 0, teamOpen = 0, loading = false }: {
           <Link className="hub-card" href="/dashboard/assignments">
             <div className="hub-icon"><IconClipboard size={28} /></div>
             <h2>Assignments</h2>
-            <span className="pill pill-open">{loading ? <span className="skeleton skeleton-inline" style={{width:24}} /> : teamOpen} open across the team</span>
+            <span className="pill pill-open">{loading ? <span className="skeleton skeleton-inline" style={{width:16,height:10}} /> : teamOpen} open across the team</span>
             <p>Everything you&apos;ve handed out, in one log — who has it, how many tries, what they found, and what&apos;s still open.</p>
             <span className="hub-go">Open →</span>
           </Link>

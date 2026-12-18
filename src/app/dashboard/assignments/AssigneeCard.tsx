@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "../LoadingParts";
 import { useState } from 'react';
 import { dateTime, personName, shortDate } from '@/lib/display';
 import { AssignmentBatchModal } from './AssignmentBatchModal';
@@ -17,6 +18,6 @@ export function AssigneeCard({ id, name, email, assignedBy, assignedByName, assi
 export function AssigneeCardSkeleton() {
   return <span className="assignee-card" aria-hidden="true">
     <span className="assignee-name"><span className="skeleton" style={{ width: 100, height: 14 }}/></span>
-    <span className="assignee-attribution"><span className="skeleton" style={{ width: 180, maxWidth: '100%', height: 10 }}/></span>
+    <span className="assignee-attribution"><Skeleton width={130} /><br /><Skeleton width={85} /></span>
   </span>;
 }

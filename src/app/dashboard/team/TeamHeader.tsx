@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { RecordsHeader } from "../RecordsHeader";
 import { Freshness } from "../DashboardUI";
+import { LoadingFreshness } from "../LoadingParts";
 import { IconUsers } from "../icons";
 
 export function TeamHeader({ view, loading = false }: { view: "performance" | "access"; loading?: boolean }) {
@@ -10,5 +11,5 @@ export function TeamHeader({ view, loading = false }: { view: "performance" | "a
       <Link href="/dashboard/team" aria-current={view === "performance" ? "page" : undefined}>Performance</Link>
       <Link href="/dashboard/team/access" aria-current={view === "access" ? "page" : undefined}>Access control</Link>
     </nav>}
-    actions={loading ? <span className="freshness"><span className="loading-timestamp skeleton"/><button type="button" className="btn-row" disabled>Refresh</button></span> : <Freshness updatedAt={new Date().toISOString()}/>}/>
+    actions={loading ? <LoadingFreshness /> : <Freshness updatedAt={new Date().toISOString()}/>}/>
 }

@@ -1,3 +1,4 @@
+import { RecordSheet } from "../RecordSheet";
 import { WarehouseReference } from "../WarehouseNotice";
 import { RecordDetails } from "../RecordDetails";
 import { assignmentFiltersSchema } from "@/lib/filters";
@@ -15,7 +16,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { listAssignments, assignmentTotals, HISTORY_PAGE_SIZE, type AssignmentHistoryRow } from "@/lib/assignments";
 import { listUsers } from "@/lib/users";
-import { AssignmentColumns, AssignmentHeaders, AssignmentStats, AssignmentSummary } from "./AssignmentStructure";
+import { AssignmentHeaders, AssignmentStats, AssignmentSummary } from "./AssignmentStructure";
 import { BulkAssignmentActions } from "./BulkAssignmentActions";
 import { AssignmentFilters, ASSIGNMENT_FILTER_KEYS } from "./AssignmentFilters";
 import { AssignmentNotes } from "./AssignmentNotes";
@@ -99,8 +100,8 @@ export default async function Assignments({
       <AssignmentSummary>{total.toLocaleString()} {total === 1 ? "assignment" : "assignments"}{activeFilters || sp.q ? " matching filters" : ""}</AssignmentSummary>
 
       <div className="gridwrap">
-        <table className="sheet log-sheet assignment-sheet">
-          <AssignmentColumns /><AssignmentHeaders />
+        <RecordSheet view="assignments">
+          <AssignmentHeaders />
           <tbody>
             {rows.length === 0 && (
               <tr>
@@ -138,7 +139,7 @@ export default async function Assignments({
               </tr>
             ))}
           </tbody>
-        </table>
+        </RecordSheet>
       </div>
 
       <RecordsPagination page={page} pages={pages} total={total} pageSize={HISTORY_PAGE_SIZE} applied={sp} empty="No assignments"/>

@@ -208,3 +208,16 @@ table.assignment-sheet td.assignment-person { padding-block: 7px; }
 .assignment-sheet .review-tag { display: inline-block; white-space: nowrap; }
 .bulk-skipped { padding-left: 20px; color: var(--muted); }
 .bulk-skipped li + li { margin-top: 6px; }
+
+/* Keep the summary on predictable lines while the counts and names arrive. */
+@media (max-width: 900px) {
+  .assignment-statusbar .assignment-stat-scope { flex-basis: 100%; }
+}
+@media (max-width: 620px) {
+  .assignment-statusbar .stat-row { display: grid; grid-template-columns: repeat(3, max-content); }
+  .assignment-statusbar .stat-quiet { grid-column: 1 / -1; justify-self: start; }
+}
+@media (max-width: 400px) {
+  .assignment-statusbar .stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  .assignment-statusbar .stat:not(.stat-quiet) { flex-direction: column; align-items: flex-start; gap: 0; }
+}

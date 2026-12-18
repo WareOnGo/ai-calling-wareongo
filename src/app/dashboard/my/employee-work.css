@@ -1206,3 +1206,12 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* The refresh action and scope must not change rows when totals grow. */
+@media (max-width: 560px) {
+  #employee-work .work-status-bar .work-scope { flex-basis: 100%; }
+}
+@media (max-width: 420px) {
+  #employee-work .page-title .freshness { flex-basis: 100%; justify-content: flex-end; }
+  #employee-work .work-status-bar .work-tabs a { padding-inline: 7px; }
+}

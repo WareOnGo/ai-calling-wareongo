@@ -1,3 +1,4 @@
+import { BatchMetrics } from "../../BatchMetrics";
 import { BatchMemberFilters } from "../../BatchMemberFilters";
 import Link from 'next/link';
 import {ApiError,uuid} from '@/lib/api';
@@ -31,7 +32,6 @@ export default async function BatchDetail({params,searchParams}:{params:Promise<
  const metric=firstValue(sp.metric)||'all';let data;try{data=await batchMembers(viewer,batch,metric,Number(firstValue(sp.page)||1),parsed.data);}catch(error){console.error("Batch members failed",{kind,id,error:error instanceof Error?error.name:"Unknown"});return <p role="alert">Could not load batch records. <Link href={'/dashboard/batches/'+kind+'/'+id}>Reset filters and retry</Link></p>;}
  const version=batchDetailVersion(batch,data);
  const base='/dashboard/batches/'+kind+'/'+id,cards=kind==='ai'?AI_CARDS:MANUAL_CARDS;
- const groups=kind==='ai'?[{title:'Call progress',keys:['all','attempted','connected']},{title:'Latest results',keys:['available','unavailable','unclear']},{title:'Needs attention',keys:['pending','failure','blocked']}]:[{title:'Assignment progress',keys:['all','assigned','open']},{title:'Completion & DB records',keys:['done','quality','available','onboarded']},{title:'Call activity & ownership',keys:['connected','retry_due','dropped']}];
  const finished=kind==='ai'?data.metrics.all-data.metrics.pending:data.metrics.done;
  return <>
   <div className="batch-breadcrumb"><Link href={'/dashboard/batches?kind='+kind}>← Back to {kind==='ai'?'AI':'manual'} batches</Link></div>
@@ -48,7 +48,7 @@ export default async function BatchDetail({params,searchParams}:{params:Promise<
    {batch.bolna_batch_id&&<Link className="btn-text" href={'/dashboard/calls?'+new URLSearchParams({batch_id:batch.bolna_batch_id,include_blocked:'1'})}>Open all execution records</Link>}
    {kind==='ai'&&!['completed','canceled'].includes(batch.state)&&<BatchResolution batch={batch}/>}
   </div>
-  <div className="batch-metrics">{groups.map(group=><section className="batch-metric-group" key={group.title}><h2>{group.title}</h2><div>{cards.filter(([key])=>group.keys.includes(key)).map(([key,label])=><Link key={key} href={base+'?'+searchQuery({...sp,metric:key},['page'])} className={'stat'+(metric===key?' stat-active':'')} aria-current={metric===key?'true':undefined} title={kind==='manual'?MANUAL_METRIC_DESCRIPTIONS[key]:undefined}><strong>{data.metrics[key].toLocaleString()}</strong><span>{label}</span></Link>)}</div></section>)}</div>
+  <BatchMetrics kind={kind} metric={metric} path={base} applied={sp} counts={data.metrics} />
   <div className="batch-context-row"><span><strong>{data.metrics.attempts.toLocaleString()}</strong> {kind==='ai'?'known provider attempts':'recorded manual attempts'} across this batch</span><details><summary>How counts work</summary>{kind==='ai'?<p>Cards count unique targeted phone contacts using their latest execution result; attempts and conversations require provider evidence. Completion is confirmed with Bolna after pending calls and retries have finished.</p>:<><p>Counts cover records from the original batch selection. One record can appear in several counts, so these numbers do not add up to the batch total. Filters below change the table, not the batch counts.</p><p>Done · checks passed and Marked done · needs correction split assignments marked done by their saved completion details. Historical assignments can pass without a logged call. Available and Added to DB count recorded warehouse references, including older formats; they do not verify the external warehouse database.</p></>}</details>{kind==='ai'&&<WalletBalance compact/>}</div>
   <BatchMemberFilters path={base} applied={sp} kind={kind} options={data.options} />
   <div className="batch-results-heading"><div><h2>{cards.find(([key])=>key===metric)?.[1]||'Contacts'} <span>{data.total.toLocaleString()} matching {kind==='ai'?'contacts':'records'}</span></h2>{kind==='manual'&&metric!=='all'&&<p className="batch-metric-description">{MANUAL_METRIC_DESCRIPTIONS[metric]}</p>}</div></div>

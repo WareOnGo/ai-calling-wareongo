@@ -1,3 +1,4 @@
+import { Skeleton } from "./LoadingParts";
 import type { ReactNode } from "react";
 import { CopyText } from "./CopyText";
 import { RecordDetails } from "./RecordDetails";
@@ -39,12 +40,12 @@ function ContactArrow() {
   return <svg className="contact-card-arrow" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>;
 }
 
-export function ContactCardSkeleton({ metadata = false }: { metadata?: boolean }) {
+export function ContactCardSkeleton({ metadataWidth }: { metadataWidth?: number }) {
   return <div className="contact-card" aria-hidden="true">
     <div className="contact-card-content">
-      <span className="contact-card-name"><span className="skeleton" style={{ width: "75%", height: 14 }}/></span>
-      <div className="contact-card-phone"><span className="skeleton" style={{ width: 135, height: 14 }}/></div>
-      {metadata && <div className="contact-card-meta record-meta"><span className="skeleton" style={{ width: "85%", height: 12 }}/></div>}
+      <span className="contact-card-name"><Skeleton width="75%" /></span>
+      <div className="contact-card-phone"><Skeleton width={150} /></div>
+      {metadataWidth && <div className="contact-card-meta record-meta"><Skeleton width={metadataWidth} /></div>}
     </div>
     <ContactArrow />
   </div>;

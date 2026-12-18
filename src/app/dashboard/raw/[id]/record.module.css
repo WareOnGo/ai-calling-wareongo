@@ -28,3 +28,6 @@
   .property .facts { grid-template-columns: 1fr; }
   .highlight dd { font-size: var(--text-section); }
 }
+@media (max-width: 359px) {
+  .identity { flex-direction: column; }
+}

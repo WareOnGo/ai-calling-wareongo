@@ -1,6 +1,16 @@
-import { IconPencil } from "../icons";
+import { Freshness } from "../DashboardUI";
+import { LoadingFreshness, Skeleton } from "../LoadingParts";
+import { IconClipboard, IconPencil } from "../icons";
 import Link from "next/link";
 import { hasWorkCriteria, workHref, WORK_SORT_LABELS, type WorkFilters } from "@/lib/employee-work-filters";
+
+export function WorkTitle({ updatedAt, total, open }: { updatedAt?: string; total?: number; open?: number }) {
+  return <div className="page-title">
+    <span className="pt-icon"><IconClipboard size={18} /></span>My Work
+    <span className="title-sub">{total === undefined ? <Skeleton width="9ch" /> : total ? open ? `${open} still to do` : "all caught up" : ""}</span>
+    {updatedAt ? <Freshness updatedAt={updatedAt} /> : <LoadingFreshness />}
+  </div>;
+}
 
 export function WorkColumns() {
   return <colgroup>
@@ -38,7 +48,7 @@ export function WorkStatusBar({ filters, total = 0, open = 0, loading = false, e
 
 export function WorkResultSummary({ filters, count = 0, loading = false }: { filters: WorkFilters; count?: number; loading?: boolean }) {
   return <div className="work-result-summary">
-    <span>{loading ? <span className="skeleton" style={{ width: 145, height: 12 }} /> : <>{count.toLocaleString()} {filters.view ? `${filters.view} ` : ""}{count === 1 ? "assignment" : "assignments"}{hasWorkCriteria(filters) ? " matching filters" : ""}</>}</span>
+    <span>{loading ? <span className="skeleton" style={{ width: hasWorkCriteria(filters) ? 145 : 86, height: 12 }} /> : <>{count.toLocaleString()} {filters.view ? `${filters.view} ` : ""}{count === 1 ? "assignment" : "assignments"}{hasWorkCriteria(filters) ? " matching filters" : ""}</>}</span>
     <span>{!filters.view && "Open work first · "}{WORK_SORT_LABELS[filters.sort || "newest"]}</span>
   </div>;
 }

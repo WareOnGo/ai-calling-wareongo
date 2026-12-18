@@ -52,5 +52,5 @@ export function AssignmentFilters({ applied, assignees = [], loading = false }: 
     ]} />}
   </>;
   return loading ? <div className="filterbar assignment-filters records-toolbar"><div className="toolbar-search">{controls}</div><div className="toolbar-view"><details className="column-menu"><summary>Columns</summary></details><details className="column-menu views-menu"><summary>Views</summary></details></div></div>
-    : <FilterForm key={JSON.stringify(applied)} action="/dashboard/assignments" applied={applied} className="assignment-filters" viewTools={<ColumnChooser />}>{controls}</FilterForm>;
+    : <FilterForm key={JSON.stringify(applied)} action="/dashboard/assignments" applied={applied} className="assignment-filters" viewTools={<ColumnChooser view="assignments" />}>{controls}</FilterForm>;
 }

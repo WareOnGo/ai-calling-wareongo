@@ -59,7 +59,9 @@ for (const width of [1366,390]) {
       if(view==='assignments'){
         expect(after.map(r=>r.text)).toEqual(before.headers.map((r:any)=>r.text));
         expect(Math.abs(after[0].y-before.headers[0].y)).toBeLessThanOrEqual(2);
-        expect((await rectangles(page,'tbody tr'))[0].height).toBeGreaterThanOrEqual(40);
+        const [row] = await rectangles(page, 'tbody tr');
+        expect(row.height).toBeGreaterThanOrEqual(40);
+        expect(Math.abs(row.height - before.rows[0].height), 'assignment row height').toBeLessThanOrEqual(2);
       }
       if(view==='team'){
         expect(Math.abs(after[0].x-before.headers[0].x)).toBeLessThanOrEqual(1);
@@ -98,3 +100,43 @@ test('employee skeleton ignores old spreadsheet geometry and honours the new col
   const after=await rectangles(page,'.colheads th');expect(after).toEqual(before);
   expect(errors).toEqual([]);
 });
+
+// Compare the start of the content, independent of how many rows the query returns.
+for (const width of [1366, 390]) {
+  for (const [path, view, table, anchor] of [
+    ['board', 'board', 'bolna_assignments', '.board-column'],
+    ['board/funnel', 'funnel', 'bolna_assignments', '.funnel-table-wrap'],
+    ['team', 'team', 'bolna_assignments', '.team-caller-table'],
+    ['assignments?comparison=mismatch', 'assignments', 'bolna_assignments', '.assignment-summary'],
+    ['team/access', 'team-access', 'bolna_assignments', '.person'],
+    ['batches?kind=manual', 'batches', 'bolna_assignment_batches', '.batch-catalog'],
+    ['batches/manual/legacy', 'batch-detail', 'bolna_assignments', '.batch-grid'],
+    ['raw/a0000000-0000-4000-8000-000000000001', 'lead', 'raw_records', 'main section'],
+    ['my?employee=priya%40eval.test', 'my', 'bolna_assignments', '.section-head'],
+  ]) {
+    test(`${view} skeleton keeps ${anchor} in place at ${width}px`, async ({ adminPage: page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const db = new Client({ connectionString: DB_URL, ssl: false });
+      await db.connect();
+      let before;
+      try {
+        await db.query('begin');
+        await db.query(`lock table ${table} in access exclusive mode`);
+        await page.goto(`/dashboard/${path}`, { waitUntil: 'commit' });
+        await expect(page.locator(`[data-loading-view="${view}"]:visible`)).toHaveCount(1);
+        await expect(page.locator(`${anchor}:visible`).first()).toBeVisible();
+        expect(await bodyOverflowsX(page)).toBe(false);
+        [before] = await rectangles(page, anchor);
+      } finally {
+        await db.query('rollback');
+        await db.end();
+      }
+      await expect(page.locator('[data-loading-view]')).toHaveCount(0);
+      await expect(page.locator('.dashboard-content')).toHaveAttribute('data-hydrated', 'true');
+      const [after] = await rectangles(page, anchor);
+      expect(Math.abs(after.y - before.y), anchor).toBeLessThanOrEqual(2);
+      expect(Math.abs(after.x - before.x), anchor).toBeLessThanOrEqual(2);
+      expect(Math.abs(after.width - before.width), anchor).toBeLessThanOrEqual(2);
+    });
+  }
+}

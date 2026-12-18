@@ -268,7 +268,7 @@ select.outcome-select option { background: var(--surface); color: var(--text); }
 .assignment-attribution .record-meta { margin-top: 2px; }
 .wallet-balance { display: inline-flex; align-items: center; align-self: start; justify-self: start; gap: 4px; max-width: 100%; width: fit-content; padding: 2px 3px 2px 12px; border: 1px solid var(--accent-border); border-radius: var(--radius-pill); background: var(--accent-bg); color: var(--accent); font-size: var(--text-support); }
 .wallet-readout { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
-.wallet-readout strong { font-weight: 600; white-space: nowrap; }
+.wallet-readout strong { min-width: 6em; font-weight: 600; white-space: nowrap; }
 .wallet-refresh { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
 .wallet-refresh:hover:not(:disabled) { background: var(--surface); }
 .wallet-refresh:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

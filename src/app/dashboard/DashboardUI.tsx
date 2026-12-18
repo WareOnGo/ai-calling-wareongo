@@ -18,6 +18,7 @@ type UI = {
   hasDrafts: () => boolean;
   viewStorageKey: string;
   isAdmin: boolean;
+  requestedEmployee?: string;
 };
 const Context = createContext<UI | null>(null);
 export function useDashboardUI() {
@@ -31,7 +32,9 @@ export function DashboardUI({ children, header, userEmail, isAdmin }: { children
   const pathname = usePathname();
   const params = useSearchParams();
   const employeeWork = pathname === "/dashboard/my";
-  const perspective = employeeWork && isAdmin && !!params.get("employee") && params.get("employee")!.trim().toLowerCase() !== userEmail;
+  // A self-link is the normal personal view, even for admins.
+  const employee = params.get("employee")?.trim().toLowerCase();
+  const requestedEmployee = isAdmin && employee && employee !== userEmail ? employee : undefined;
   const ActiveDialog = employeeWork ? EmployeeDialog : Dialog;
   const [transitioning, startTransition] = useTransition();
   const [hydrated, setHydrated] = useState(false);
@@ -99,11 +102,11 @@ export function DashboardUI({ children, header, userEmail, isAdmin }: { children
   const review = saveList.find(([, s]) => s.dirty && s.review)?.[1];
   const saving = saveList.some(([, s]) => s.status === "saving");
   const dirty = saveList.filter(([, s]) => s.dirty);
-  const context = useMemo(() => ({ pending, transitioning, navigate, refresh, notify, reportSave, hasDrafts, isAdmin, viewStorageKey: `dashboard-views:${userEmail}` }), [pending, transitioning, navigate, refresh, notify, reportSave, hasDrafts, isAdmin, userEmail]);
+  const context = useMemo(() => ({ pending, transitioning, navigate, refresh, notify, reportSave, hasDrafts, isAdmin, requestedEmployee, viewStorageKey: `dashboard-views:${userEmail}` }), [pending, transitioning, navigate, refresh, notify, reportSave, hasDrafts, isAdmin, requestedEmployee, userEmail]);
   return <WalletBalanceProvider scope={`${userEmail}:${isAdmin}`}><Context.Provider value={context}>
     {header}
     {transitioning && <div className={`navigation-progress${employeeWork ? " employee-work-status" : ""}`} role="status"><span />Updating results…</div>}
-    {(saveList.length > 0 || (employeeWork && !perspective)) && <div className={`${employeeWork ? "employee-work-status " : ""}sheet-save-status${failed.length ? " has-error" : ""}${!failed.length && !saving && !dirty.length ? " is-idle" : ""}`} role="status" aria-live="polite">
+    {(saveList.length > 0 || (employeeWork && !requestedEmployee)) && <div className={`${employeeWork ? "employee-work-status " : ""}sheet-save-status${failed.length ? " has-error" : ""}${!failed.length && !saving && !dirty.length ? " is-idle" : ""}`} role="status" aria-live="polite">
       {!saveList.length ? "Edits save automatically" : failed.length ? <>{failed.length} {failed.length === 1 ? "row hasn't" : "rows haven't"} saved. Your drafts are still here.
         <button type="button" onClick={() => review ? review.retry() : failed.forEach(([, s]) => s.retry())}>{review ? "Review changes" : "Retry"}</button>
         <button type="button" onClick={() => document.getElementById(`save-${failed[0][0]}`)?.scrollIntoView({ block: "center", inline: "nearest" })}>Show change</button>
@@ -121,7 +124,7 @@ export function DashboardUI({ children, header, userEmail, isAdmin }: { children
 
 export function Freshness({ updatedAt }: { updatedAt: string }) {
   const { pending, transitioning, refresh } = useDashboardUI();
-  return <span className="freshness">Updated {new Date(updatedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })} IST
+  return <span className="freshness"><span className="freshness-time">Updated {new Date(updatedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })} IST</span>
     <button type="button" className="btn-row" disabled={pending} onClick={refresh}>{transitioning ? "Refreshing…" : "Refresh"}</button>
   </span>;
 }

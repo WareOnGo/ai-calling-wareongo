@@ -211,3 +211,10 @@
 .funnel-mix { display: flex; width: 160px; height: 10px; overflow: hidden; border-radius: 5px; background: var(--surface-raised); }
 .funnel-mix > span { min-width: 3px; background: var(--stage-tx); }
 .funnel-note { margin: 0; font-size: var(--text-caption); color: var(--muted); }
+
+/* The filter values resolve from email addresses and batch IDs to names. */
+.board-filters + .applied-filters .filter-tag:is([data-filter="assigned_by"], [data-filter="assignee"], [data-filter="batch"]) {
+  flex-basis: 32ch;
+  justify-content: space-between;
+}
+.board-filters + .applied-filters .filter-tag[data-filter="batch"] { flex-basis: 44ch; }

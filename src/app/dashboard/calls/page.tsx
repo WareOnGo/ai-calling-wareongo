@@ -1,3 +1,4 @@
+import { RecordSheet } from "../RecordSheet";
 import { WarehouseReference } from "../WarehouseNotice";
 import { AiActivityFilter, ReportingFilters, REPORTING_FILTER_KEYS, SelectFilter, YesNoFilter, DateFilters } from "../FilterFields";
 import {AiAttemptCard} from '../AiAttemptCard';
@@ -92,7 +93,7 @@ export default async function Dashboard({
     <SelectionProvider key={JSON.stringify(sp)} total={total}>
       <RecordsHeader title="AI Calls" icon={<IconPhone size={18}/>} meta={<AiReviewNotice count={aiReviewCount}/>} actions={<Freshness updatedAt={new Date().toISOString()}/>}/>
       {/* Search and optional filters */}
-      <FilterForm key={JSON.stringify(sp)} applied={sp} action="/dashboard/calls" viewTools={<ColumnChooser/>} actions={<><ExportButton entity="calls"/>{user.isAdmin&&<AssignButton entity="call" total={total} assignees={eligible}/>}</>}>
+      <FilterForm key={JSON.stringify(sp)} applied={sp} action="/dashboard/calls" viewTools={<ColumnChooser view="calls"/>} actions={<><ExportButton entity="calls"/>{user.isAdmin&&<AssignButton entity="call" total={total} assignees={eligible}/>}</>}>
         <div className="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
@@ -145,7 +146,7 @@ export default async function Dashboard({
 
       {user.isAdmin && <SelectionSummary />}
       <div className="gridwrap">
-        <table className="sheet">
+        <RecordSheet view="calls" admin={user.isAdmin}>
           <thead>
             <tr className="colheads">
               <th className="rowgutter"></th>
@@ -225,7 +226,7 @@ export default async function Dashboard({
               </tr>
             ))}
           </tbody>
-        </table>
+        </RecordSheet>
       </div>
 
       <RecordsPagination page={page} pages={pages} total={total} pageSize={pageSize} applied={sp}/>

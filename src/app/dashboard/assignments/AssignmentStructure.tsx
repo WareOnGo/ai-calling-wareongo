@@ -1,16 +1,10 @@
 import { filterValues, searchQuery, type FilterValue, type SearchValues } from "@/lib/filter-values";
 import Link from "next/link";
-import { ASSIGNMENT_COLUMNS, ASSIGNMENT_WIDTHS } from "../sheet-columns";
+import { ASSIGNMENT_COLUMNS } from "../sheet-columns";
 
-const WIDTHS = [44, ...ASSIGNMENT_COLUMNS.map(name => ASSIGNMENT_WIDTHS[name])];
-
-export function AssignmentColumns({widths=WIDTHS,hidden=[]}:{widths?:number[];hidden?:string[]}={}) {
-  return <colgroup>{widths.map((width,index)=><col key={index} className={hidden.includes(ASSIGNMENT_COLUMNS[index-1]) ? "column-hidden" : undefined} style={{width}}/>)}</colgroup>;
-}
-
-export function AssignmentHeaders({hidden=[]}:{hidden?:string[]}={}) {
+export function AssignmentHeaders() {
   return <thead><tr className="colheads"><th className="selcol" data-column="Select"><input type="checkbox" className="selall" aria-label="Select all assignments on this page"/></th>{ASSIGNMENT_COLUMNS.map(label => <th key={label} data-column={label}
-    className={`${hidden.includes(label)?"column-hidden ":""}${label === "Assignee" ? "assignment-person" : label === "Actions" ? "acts" : ""}`}
+    className={`${label === "Assignee" ? "assignment-person" : label === "Actions" ? "acts" : ""}`}
     title={label === "Notes" ? "Follow-up notes written by the assignee" : label === "Brief" ? "Instructions given when the work was assigned" : undefined}>{label}</th>)}</tr></thead>;
 }
 
@@ -30,7 +24,7 @@ export function AssignmentStats({ totals, assignee, person, state, applied = {},
     <div className="stat-row">{cards.map((card, index) => {
       const params = searchQuery({...applied, assignee, state: undefined, page: undefined});
       if (card.state) params.set("state", card.state);
-      const content = <><span className="stat-n">{loading ? <span className="skeleton" style={{ width: 28, height: 16 }} /> : (card.value || 0).toLocaleString()}</span><span className="stat-l">{card.label}</span></>;
+      const content = <><span className="stat-n">{loading ? <span className="skeleton" style={{ width: 12, height: 16 }} /> : (card.value || 0).toLocaleString()}</span><span className="stat-l">{card.label}</span></>;
       const className = `stat${index === 3 ? " stat-quiet" : ""}${filterValues(state).includes(card.state) ? " stat-active" : ""}`;
       return loading || (index === 3 && !assignee) ? <div className={className} key={card.label}>{content}</div> : <Link className={className} key={card.label} href={`/dashboard/assignments${params.size ? `?${params}` : ""}`} aria-current={filterValues(state).includes(card.state) ? "page" : undefined}>{content}</Link>;
     })}</div>

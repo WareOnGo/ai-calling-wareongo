@@ -7,7 +7,8 @@ import { dateTime } from "@/lib/display";
 import { TeamDateRange } from "./TeamDateRange";
 import { CallyzerCoverage, CallyzerHistory, callDuration } from "./CallyzerActivity";
 import { callyzerReport, callyzerHistory, type ActivityFilters } from "@/lib/callyzer-report";
-import { CALLYZER_STREAMS, importCoverage } from "@/lib/callyzer";
+import { TeamOverview } from "./TeamOverview";
+import { importCoverage } from "@/lib/callyzer";
 import { CallerTable } from "./CallerTable";
 
 export async function TeamReport({ viewer, filters, activity = { activity_channel: "all", activity_page: 1 } }: { viewer: Viewer; filters: TeamFilters; activity?: ActivityFilters }) {
@@ -39,18 +40,11 @@ export async function TeamReport({ viewer, filters, activity = { activity_channe
   const quietCount = callers.filter(quiet).length;
   const additionalMembers = quietCount === callers.length ? 0 : quietCount;
   const measured = received > 0 || visibleActivity.some(row => row.coverage.label === "Imported");
-  const channel = CALLYZER_STREAMS.find(stream => stream.key === activity.activity_channel)?.label || "All channels";
-  const summaries = [
-    { label: "Calls received", value: measured ? received.toLocaleString() : "—", source: "Callyzer", detail: `${linked} linked ${linked === 1 ? "caller" : "callers"} · ${channel}` },
-    { label: "Connect rate", value: received ? `${Math.round(connected / received * 100)}%` : "—", source: "Callyzer", detail: `${connected.toLocaleString()} connected of ${received.toLocaleString()} received` },
-    { label: "Available found", value: total("available").toLocaleString(), source: "Recorded outcomes", detail: "First discovery per target, per caller" },
-    { label: "Warehouses onboarded", value: total("onboarded").toLocaleString(), source: "Recorded outcomes", detail: "Unique warehouse references" },
-  ];
   return <section className="team-report" aria-label="Team performance">
     <TeamDateRange key={JSON.stringify(base)} filters={filters} dates={teamDates(now)} people={allPeople.filter(person => person.role === "employee")} activity={activity}/>
-    <div className="team-overview" aria-label="Performance summary">{summaries.map(summary => <div className="team-metric" key={summary.label}>
-      <span className="team-metric-source">{summary.source}</span><span>{summary.label}</span><strong>{summary.value}</strong><small>{summary.detail}</small>
-    </div>)}</div>
+    <TeamOverview channel={activity.activity_channel} counts={{
+      measured, linked, received, connected, available: total("available"), onboarded: total("onboarded"),
+    }} />
     <div className="team-data-note">
       <span>{automatic.state?.last_success_at ? `Callyzer imported ${dateTime(automatic.state.last_success_at)}` : "Callyzer import pending"}</span>
       <span>Automatic calls cover linked callers only; device uploads may have gaps.</span>

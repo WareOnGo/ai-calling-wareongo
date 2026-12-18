@@ -18,37 +18,51 @@ export const ASSIGNMENT_COLUMNS = [
   "Contact", "City", "Channel", "Assignee", "Assigned", "Status", "Brief",
   "AI result", "AI attempts", "Manual result", "Notes", "In DB", "WH ID", "Actions",
 ];
-export const ASSIGNMENT_WIDTHS: Record<string, number> = {
+const ASSIGNMENT_WIDTHS: Record<string, number> = {
   Contact: 240, City: 125, Channel: 110, Assignee: 170, Assigned: 115,
   Status: 88, Brief: 245, "AI result": 115, "AI attempts": 175, "Manual result": 200, Notes: 195,
   "In DB": 80, "WH ID": 110, Actions: 100,
 };
 
-export function defaultColumnWidth(name: string) {
-  return name === 'Row' ? 32 : name === 'Select' ? 34 : DEFAULTS[name] || 125;
+export type SheetView = "calls" | "raw" | "assignments";
+
+const primary: Record<SheetView, string[]> = {
+  calls: ["Contact", "AI result", "AI attempts", "Assigned To", "Manual result", "Manual notes", "Added", "WH ID"],
+  raw: ["Contact", "City", "Sqft", "Source", "AI attempts", "Assigned To", "Manual calls"],
+  assignments: ["Contact", "Assignee", "Status", "AI result", "AI attempts", "Manual result", "Notes", "Actions"],
+};
+const locked = new Set(["Row", "Select", "Contact", "Assignee", "Actions"]);
+const CALL_WIDTHS = { ...DEFAULTS, "AI result": 125, "Assigned To": 155, "Manual notes": 185 };
+
+export function sheetColumns(view: SheetView, admin = true) {
+  const labels = view === "assignments" ? ["Select", ...ASSIGNMENT_COLUMNS]
+    : view === "raw" ? ["Row", "Select", ...RAW_COLUMNS]
+    : ["Row", ...(admin ? ["Select"] : []), ...callColumns(admin)];
+  const widths: Record<string, number> = view === "assignments" ? ASSIGNMENT_WIDTHS : view === "calls" ? CALL_WIDTHS : DEFAULTS;
+  return labels.map((name, i) => ({
+    name,
+    width: name === "Row" ? 32 : name === "Select" ? 40 : widths[name] || 125,
+    optional: !locked.has(name),
+    hidden: !primary[view].includes(name),
+    index: i + 1,
+  }));
 }
 
-// Both the loaded table and its skeleton honour the same saved geometry.
-// Keep this function self-contained: LoadingColumnStyles serializes it for first paint.
-export function readColumnPreferences(path: string, labels: string[], defaults: Record<string, number> = path.endsWith('/assignments') ? ASSIGNMENT_WIDTHS : DEFAULTS) {
-  const primary = path.endsWith('/calls')
-    ? ['Contact', 'AI result', 'AI attempts', 'Assigned To', 'Manual result', 'Manual notes', 'Added', 'WH ID']
-    : path.endsWith('/raw')
-      ? ['Contact', 'City', 'Sqft', 'Source', 'AI attempts', 'Assigned To', 'Manual calls']
-      : ['Contact', 'Assignee', 'Status', 'AI result', 'AI attempts', 'Manual result', 'Notes', 'Actions'];
-  let hiddenColumns = labels.filter(name => !primary.includes(name));
-  try {
-    // The new record view starts with useful defaults. Spreadsheet widths and
-    // expanded groups must not recreate the old wall of columns after migration.
-    const current = JSON.parse(localStorage.getItem(`dashboard-hidden-v1:${path}`) || 'null');
-    if (Array.isArray(current)) {
-      // Raw Dataset used “Contact” for owner/broker type before identity cells
-      // were combined. Preserve that preference without hiding the new card.
-      hiddenColumns = current.map(name => path.endsWith('/raw') && name === 'Contact' ? 'Contact type' : name);
-    }
-  } catch { /* Storage is optional; defaults still work. */ }
-  const locked = new Set(['Row','Select','Contact','Assignee','Actions']);
-  hiddenColumns = hiddenColumns.filter(name => typeof name === 'string' && labels.includes(name) && !locked.has(name));
-  const widths = path.endsWith('/calls') ? { ...defaults, Contact: 240, "AI result": 125, "Assigned To": 155, "Manual notes": 185 } : defaults;
-  return { widths: labels.map(name => name === 'Row' ? 32 : name === 'Select' ? 40 : widths[name] || 125), hiddenColumns };
+export function columnOptions(view: SheetView, admin: boolean) {
+  return sheetColumns(view, admin).filter(col => col.optional).map(({ name, index, hidden }) => ({
+    name, index, hidden,
+    // Old Raw Dataset preferences used "Contact" for the owner/broker type.
+    alias: view === "raw" && name === "Contact type" ? "Contact" : name,
+  }));
+}
+
+// Use the same selector template at first paint and when a user toggles a column.
+// Only application-defined indices and view names can enter these selectors.
+export function columnRule(view: SheetView, index: number | "#") {
+  const table = `table[data-sheet="${view}"] > `;
+  return `${table}colgroup > col:nth-child(${index}),${table}:is(thead,tbody) > tr > :nth-child(${index}):not([colspan]){display:none!important}`;
+}
+
+export function columnKey(view: SheetView) {
+  return `dashboard-hidden-v1:/dashboard/${view}`;
 }

@@ -712,8 +712,6 @@ table.sheet td.nowrap { white-space: nowrap; }
 .column-options { position: absolute; top: calc(100% + 4px); left: 0; z-index: 15; display: flex; flex-direction: column; gap: 7px; width: 210px; max-height: 360px; overflow: auto; padding: 13px; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-raised); box-shadow: var(--shadow-inset); border-color: var(--border-strong); }
 .column-options label { display: flex; align-items: center; gap: 7px; }
 .column-options .btn-row { margin-top: 7px; }
-table.sheet .column-hidden { display: none !important; }
-table.sheet.resizable col.column-hidden { width: 0 !important; }
 table.sheet.resizable { min-width: 100%; }
 table.sheet .identity-owner { white-space: normal; }
 .identity-owner .details-trigger { margin-left: 6px; font-size: var(--text-caption); padding: 2px 5px; }
@@ -796,7 +794,8 @@ table.task-sheet .field-select { min-width: 0; padding: 7px 3px; font-size: var(
 .skeleton-inline { display: inline-block; vertical-align: middle; }
 .loading-timestamp { display: inline-flex; align-items: center; width: 121px; height: 14px; }
 .loading-sheet .rownum .skeleton, .loading-sheet .selcol .skeleton, .loading-work .center .skeleton { margin-inline: auto; }
-.loading-work .loading-detail-button { display: inline-block; visibility: hidden; }
+.records-header-actions .freshness-time { min-width: 11em; font-variant-numeric: tabular-nums; }
+.loading-page .batch-results-heading h2 span .skeleton { display: inline-block; margin: 0; }
 .loading-work .who-name { display: block; padding-block: 2px; }
 .loading-work .brief { padding-block: 3px; }
 .loading-page .person-name { min-height: 16px; }

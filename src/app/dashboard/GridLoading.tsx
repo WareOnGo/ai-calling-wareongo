@@ -1,9 +1,11 @@
 "use client";
-import { searchValues, filterValues } from "@/lib/filter-values";
+import { searchValues, filterValues, type SearchValues } from "@/lib/filter-values";
 
-import { useEffect, useState } from "react";
+import { RecordSheet } from "./RecordSheet";
+import { useSheetColumns } from "./useSheetColumns";
 import { useSearchParams } from "next/navigation";
 import { useDashboardUI } from "./DashboardUI";
+import { LoadingFreshness, Skeleton } from "./LoadingParts";
 import { HubCards } from "./HubCards";
 import { WorkLoading } from "./my/WorkLoading";
 import { ContactCardSkeleton } from "./ContactCard";
@@ -12,31 +14,42 @@ import { AiReviewNotice } from "./GridNotices";
 import { WalletBalance } from "./WalletBalance";
 import { RecordsHeader } from "./RecordsHeader";
 import { RecordsPagination } from "./RecordsPagination";
-import { AssignmentColumns, AssignmentHeaders, AssignmentStats, AssignmentSummary } from "./assignments/AssignmentStructure";
+import { AssignmentHeaders, AssignmentStats, AssignmentSummary } from "./assignments/AssignmentStructure";
 import { AssignmentFilters } from "./assignments/AssignmentFilters";
 import { AssigneeCardSkeleton } from "./assignments/AssigneeCard";
 import { FILTER_LABELS, filterLabel, filterValue } from "./filter-labels";
-import {
-  ASSIGNMENT_COLUMNS, callColumns, RAW_COLUMNS,
-  defaultColumnWidth, readColumnPreferences,
-} from "./sheet-columns";
+import { ASSIGNMENT_COLUMNS, sheetColumns, type SheetView } from "./sheet-columns";
 import { IconClipboard, IconDataset, IconDownload, IconFilter, IconPhone, IconPhoneOutgoing, IconUsers } from "./icons";
 
-type View = "calls" | "raw" | "my" | "team" | "assignments" | "home";
+type View = SheetView | "my" | "team" | "home";
 const TITLES = { calls: "AI Calls", raw: "Raw Dataset", my: "My Work", team: "Team", assignments: "Assignments", home: "Dashboard" };
 
-function Placeholder({ width = "70%", height = 10, className = "" }: { width?: number | string; height?: number; className?: string }) {
-  return <span className={`skeleton ${className}`} style={{ width, height }} />;
+function LoadingTitle({ view }: { view: SheetView }) {
+  const Icon = view === "calls" ? IconPhone : view === "raw" ? IconDataset : IconClipboard;
+  return <RecordsHeader title={TITLES[view]} icon={<Icon size={18} />}
+    meta={view === "raw" ? <WalletBalance placeholder compact /> : view === "calls" ? <AiReviewNotice count="…" /> : undefined}
+    actions={<>{view === "raw" && <button type="button" className="btn-row" disabled>Recent batches</button>}<LoadingFreshness /></>} />;
 }
 
-function LoadingTitle({ view }: { view: Exclude<View, "home"> }) {
-  const Icon = view === "calls" ? IconPhone : view === "raw" ? IconDataset : view === "team" ? IconUsers : IconClipboard;
-  return <RecordsHeader title={TITLES[view]} icon={<Icon size={18}/>} status={view === "my" ? <Placeholder width={62}/> : undefined} meta={view === "raw" ? <WalletBalance placeholder compact/> : view === "calls" ? <AiReviewNotice count="…"/> : undefined} actions={<>{view === "raw" && <button type="button" className="btn-row" disabled>Recent batches</button>}<span className="freshness"><span className="loading-timestamp"><Placeholder width="100%"/></span><button type="button" className="btn-row" disabled>Refresh</button></span></>}/>;
+function activeFilters(applied: SearchValues) {
+  return Object.entries(applied).flatMap(([key, values]) =>
+    FILTER_LABELS[key] ? filterValues(values).map(value => [key, value] as const) : []);
 }
 
-function LoadingFilters({ view, admin }: { view: "calls" | "raw" | "assignments"; admin: boolean }) {
+function LoadingTags({ view, active }: { view: SheetView; active: ReturnType<typeof activeFilters> }) {
+  if (!active.length) return null;
+  return <div className="applied-filters">
+    {active.map(([key, value]) => <button type="button" className="filter-tag" key={`${key}:${value}`} disabled>
+      {filterLabel(key, `/dashboard/${view}`)}: {filterValue(key, value)}<span>×</span>
+    </button>)}
+    <button type="button" className="btn-text" disabled>Clear filters</button>
+    <span className="muted" />
+  </div>;
+}
+
+function LoadingFilters({ view, admin }: { view: "calls" | "raw"; admin: boolean }) {
   const params = useSearchParams();
-  const active = [...params.entries()].filter(([key, value]) => value && FILTER_LABELS[key]);
+  const active = activeFilters(searchValues(new URLSearchParams(params)));
   const count = new Set(active.filter(([key]) => key !== "q").map(([key])=>key)).size;
   return <>
     <div className={`filterbar records-toolbar${active.length ? " has-filters" : ""}`}>
@@ -50,19 +63,16 @@ function LoadingFilters({ view, admin }: { view: "calls" | "raw" | "assignments"
       <a className="btn-text toolbar-reset">Reset</a>
       </div>
       <div className="toolbar-view">
-      {view !== "assignments" && <details className="column-menu"><summary>Columns</summary></details>}
+      <details className="column-menu"><summary>Columns</summary></details>
       <details className="column-menu views-menu"><summary>Views</summary></details>
       </div>
       <div className="toolbar-actions">
-      {view !== "assignments" && <button type="button" className="btn-export" disabled><IconDownload size={15} />Export CSV</button>}
-      {view !== "assignments" && admin && <button type="button" className="btn-assign" disabled><IconUsers size={15} />Assign</button>}
+      <button type="button" className="btn-export" disabled><IconDownload size={15} />Export CSV</button>
+      {admin && <button type="button" className="btn-assign" disabled><IconUsers size={15} />Assign</button>}
       {view === "raw" && <button type="button" className="btn-export btn-dispatch" disabled><IconPhoneOutgoing size={15} />Queue for calling</button>}
       </div>
     </div>
-    {active.length > 0 && <div className="applied-filters">
-      {active.map(([key, value]) => <button type="button" className="filter-tag" key={`${key}:${value}`} disabled>{filterLabel(key, `/dashboard/${view}`)}: {filterValue(key, value)}<span>×</span></button>)}
-      <button type="button" className="btn-text" disabled>Clear filters</button>
-    </div>}
+    <LoadingTags view={view} active={active} />
   </>;
 }
 
@@ -71,56 +81,75 @@ function LoadingPager() {
 }
 
 function LoadingSheet({ view, admin }: { view: "calls" | "raw"; admin: boolean }) {
-  const columns = view === "calls" ? callColumns(admin) : RAW_COLUMNS;
-  const selectable = view === "raw" || admin;
-  const labels = ["Row", ...(selectable ? ["Select"] : []), ...columns];
-  const [preferences, setPreferences] = useState<{ widths: number[]; hiddenColumns: string[] } | null>(null);
-  const key = `${view}:${admin}`;
-  useEffect(() => {
-    const path = `/dashboard/${view}`;
-    const preferences = readColumnPreferences(path, labels);
-    setPreferences(preferences);
-    const initialStyles = document.getElementById(`loading-column-styles-${view}`);
-    if (initialStyles) initialStyles.textContent = "";
-    // Labels only change with view/role.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  useSheetColumns(view, admin);
+  const labels = sheetColumns(view, admin).map(col => col.name);
   function columnClass(label: string) {
     if (label === "Row") return "rowgutter";
     if (label === "Select") return "selcol";
-    return preferences?.hiddenColumns.includes(label) ? "column-hidden" : "";
   }
   return <div className="gridwrap">
-    <table className="sheet resizable loading-sheet">
-      <colgroup>{labels.map((label, index) => <col key={label} className={columnClass(label)} style={{ width: preferences?.widths[index] ?? defaultColumnWidth(label) }} />)}</colgroup>
-      <thead><tr className="colheads">{labels.map(label => <th key={label} className={columnClass(label)}>
+    <RecordSheet view={view} admin={admin} loading>
+      <thead><tr className="colheads">{labels.map(label => <th key={label} className={columnClass(label)} data-column={label}>
         {label === "Row" ? null : label === "Select" ? <input type="checkbox" className="selall" disabled /> : label}
       </th>)}</tr></thead>
       <tbody>{Array.from({ length: 10 }, (_, row) => <tr className="skeleton-row" key={row}>
-        {labels.map((label, index) => <td key={label} className={label === "Row" ? "rownum" : columnClass(label)}>
-          {label === "Row" || label === "Select" ? <Placeholder width={label === "Row" ? 10 : 13} height={label === "Row" ? 10 : 13} /> : label === "Contact" ? <ContactCardSkeleton metadata={view === "calls"} /> : <Placeholder width={`${55 + ((row + index) % 3) * 15}%`} />}
+        {labels.map((label, index) => <td key={label} className={label === "Row" ? "rownum" : columnClass(label) || cellClass(label)}>
+          <CellSkeleton label={label} view={view} index={row + index} />
         </td>)}
       </tr>)}</tbody>
-    </table>
+    </RecordSheet>
   </div>;
+}
+
+function cellClass(label: string) {
+  if (label === "Sqft" || label === "Built-up sqft" || label === "Carpet sqft" || label === "Rent") return "numeric-cell";
+  if (label === "Manual calls" || label === "AI attempts") return "record-history";
+  if (label === "Assignee") return "assignment-person";
+  if (label === "Actions") return "actions";
+}
+
+function CellSkeleton({ label, view, index }: { label: string; view: SheetView; index: number }) {
+  switch (label) {
+    case "Select": return <input type="checkbox" className="rowsel" disabled />;
+    case "Contact": return <ContactCardSkeleton metadataWidth={view === "calls" ? 185 : undefined} />;
+    case "Assignee": return <AssigneeCardSkeleton />;
+    case "Status":
+    case "AI result": return <Skeleton width={54} height={19} />;
+    case "Actions": return <span className="btn-row"><Skeleton width={46} /></span>;
+    case "Manual result":
+      if (view === "assignments") return <div className="manual-result-card">
+        <div className="manual-result-summary">
+          <div className="manual-result-heading"><Skeleton width={76} /></div>
+          <span className="manual-result-log"><Skeleton width="75%" /></span>
+        </div>
+        <span className="manual-result-history">Call history</span>
+      </div>;
+      return <><Skeleton width={90} /><br /><span className="btn-row">Manual history</span></>;
+    case "Manual calls": return <><div><Skeleton width={90} /></div><span className="btn-row">Manual calls</span></>;
+    default: return <Skeleton width={`${50 + (index % 3) * 15}%`} />;
+  }
 }
 
 function LoadingAssignments() {
   const params = useSearchParams();
   const applied = searchValues(new URLSearchParams(params));
-  const [columns,setColumns]=useState<ReturnType<typeof readColumnPreferences>|null>(null);
-  useEffect(()=>setColumns(readColumnPreferences("/dashboard/assignments",["Select",...ASSIGNMENT_COLUMNS])),[]);
+  useSheetColumns("assignments", true);
   return <>
     <AssignmentStats applied={applied} assignee={applied.assignee} state={applied.state} loading />
     <AssignmentFilters applied={applied} loading />
-    {Object.entries(applied).some(([key, value]) => value && FILTER_LABELS[key]) && <div className="applied-filters">{Object.entries(applied).flatMap(([key,values]) => FILTER_LABELS[key]?filterValues(values).map(value=>[key,value]):[]).map(([key, value]) => <button type="button" className="filter-tag" key={`${key}:${value}`} disabled>{filterLabel(key, "/dashboard/assignments")}: {filterValue(key, value)}<span>×</span></button>)}<button type="button" className="btn-text" disabled>Clear filters</button></div>}
-    <AssignmentSummary><Placeholder width={135} /></AssignmentSummary>
-    <div className="gridwrap"><table className="sheet log-sheet assignment-sheet loading-log">
-      <AssignmentColumns widths={columns?.widths} hidden={columns?.hiddenColumns}/><AssignmentHeaders hidden={columns?.hiddenColumns}/>
+    <LoadingTags view="assignments" active={activeFilters(applied)} />
+    {applied.comparison === "mismatch" && <p className="mismatch-context">Manual and AI results disagree for the same assigned AI call. Shared-phone listing context and missing results are excluded.</p>}
+    <AssignmentSummary><Skeleton width={135} /></AssignmentSummary>
+    <div className="gridwrap"><RecordSheet view="assignments" loading>
+      <AssignmentHeaders />
       <tbody>{Array.from({ length: 10 }, (_, row) => <tr className="skeleton-row" key={row}>
-        <td className="selcol"><input type="checkbox" disabled/></td>{ASSIGNMENT_COLUMNS.map(label => <td key={label} className={`${columns?.hiddenColumns.includes(label)?"column-hidden ":""}${label === "Assignee" ? "assignment-person" : label === "Actions" ? "actions" : ""}`}>{label === "Assignee" ? <AssigneeCardSkeleton /> : label === "Contact" ? <ContactCardSkeleton /> : <Placeholder width={label === "Notes" || label === "Brief" ? "80%" : 45} />}</td>)}
+        <td className="selcol"><input type="checkbox" className="rowsel" disabled /></td>
+        {ASSIGNMENT_COLUMNS.map((label, index) =>
+          <td key={label} className={cellClass(label)}>
+            <CellSkeleton label={label} view="assignments" index={row + index} />
+          </td>)}
       </tr>)}</tbody>
-    </table></div>
+    </RecordSheet></div>
     <LoadingPager />
   </>;
 }

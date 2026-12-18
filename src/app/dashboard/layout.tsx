@@ -5,7 +5,6 @@ import { ThemeToggle } from "./ThemeToggle";
 import { DashboardUI } from "./DashboardUI";
 import { Navigation } from "./Navigation";
 import { LoadingColumnStyles } from "./LoadingColumnStyles";
-import { callColumns, RAW_COLUMNS } from "./sheet-columns";
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +12,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const user = await requireUser();
   return (
     <div className="app">
-      <LoadingColumnStyles view="calls" labels={["Row", ...(user.isAdmin ? ["Select"] : []), ...callColumns(user.isAdmin)]} />
-      <LoadingColumnStyles view="raw" labels={["Row", "Select", ...RAW_COLUMNS]} />
+      <LoadingColumnStyles admin={user.isAdmin} />
       <DashboardUI isAdmin={user.isAdmin} userEmail={user.email} header={
       <div className="header app-header">
         <div className="brand">

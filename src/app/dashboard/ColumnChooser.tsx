@@ -1,57 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
-import { readColumnPreferences } from "./sheet-columns";
-import { useSelection } from "./Selection";
+import { useEffect, useRef } from "react";
+import { columnKey, type SheetView } from "./sheet-columns";
+import { useSheetColumns } from "./useSheetColumns";
 import { useDashboardUI } from "./DashboardUI";
 
-export function ColumnChooser() {
-  const { root } = useSelection();
-  const { pending } = useDashboardUI();
-  const path = usePathname();
+export function ColumnChooser({ view }: { view: SheetView }) {
+  const { isAdmin } = useDashboardUI();
+  const { options, hidden, setHidden } = useSheetColumns(view, isAdmin);
   const menu = useRef<HTMLDetailsElement>(null);
-  const [revision, setRevision] = useState(0);
-  const [options, setOptions] = useState<string[]>([]);
-  const [hidden, setHidden] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (pending) return;
-    const element = root.current;
-    const table = element?.querySelector<HTMLTableElement>("table.sheet");
-    if (!element || !table) return;
-    const headers = [...table.querySelectorAll<HTMLTableCellElement>("tr.colheads th")];
-    const labels = headers.map((th, i) => th.dataset.column || (i === 0 ? "Row" : "Select"));
-    const preferences = readColumnPreferences(path, labels);
-    const locked = new Set(['Row', 'Select', 'Contact', 'Assignee', 'Actions']);
-    setHidden(preferences.hiddenColumns);
-    setOptions(labels.filter(name => !locked.has(name)));
-
-    table.querySelector('colgroup')?.remove();
-    const columns = document.createElement('colgroup');
-    labels.forEach((name, i) => {
-      const col = document.createElement('col');
-      col.className = headers[i].className;
-      col.style.width = `${preferences.widths[i]}px`;
-      columns.append(col);
-      headers[i].dataset.column = name;
-    });
-    table.prepend(columns);
-    const sync = (hiddenColumns: string[]) => {
-      labels.forEach((name, i) => {
-        for (const row of [...table.rows]) {
-          const cell = row.cells[i];
-          if (cell && cell.colSpan === 1) cell.classList.toggle('column-hidden', hiddenColumns.includes(name));
-        }
-        columns.children[i].classList.toggle('column-hidden', hiddenColumns.includes(name));
-      });
-    };
-    sync(preferences.hiddenColumns);
-    // Retain the shared fixed-layout class used by the loading view.
-    table.classList.add('resizable');
-    const visibility = (event: Event) => sync((event as CustomEvent<string[]>).detail);
-    element.addEventListener('column-visibility', visibility);
-    return () => element.removeEventListener('column-visibility', visibility);
-  }, [path, revision, root, pending]);
 
   useEffect(() => {
     const outside = (event: PointerEvent) => {
@@ -64,14 +20,14 @@ export function ColumnChooser() {
   function toggle(name: string, visible: boolean) {
     const next = visible ? hidden.filter(value => value !== name) : [...new Set([...hidden, name])];
     setHidden(next);
-    try { localStorage.setItem(`dashboard-hidden-v1:${path}`, JSON.stringify(next)); } catch { /* optional storage */ }
-    root.current?.dispatchEvent(new CustomEvent('column-visibility', { detail: next }));
+    try { localStorage.setItem(columnKey(view), JSON.stringify(next)); } catch { /* optional storage */ }
   }
   function reset() {
+    const path = `/dashboard/${view}`;
     try {
       for (const key of [`dashboard-hidden-v1:${path}`, `sheet-hidden:${path}`, `sheet-col-widths-v6:${path}`, `sheet-col-widths-v5:${path}`, ...['call', 'calls', 'db'].map(group => `sheet-groups:${path}:${group}`)]) localStorage.removeItem(key);
     } catch { /* optional storage */ }
-    setRevision(value => value + 1);
+    setHidden(options.filter(col => col.hidden).map(col => col.name));
     if (menu.current) menu.current.open = false;
   }
   return <details ref={menu} className="column-menu" onKeyDown={event => {
@@ -80,6 +36,6 @@ export function ColumnChooser() {
     }
   }}>
     <summary>Columns</summary>
-    <div className="column-options">{options.map(name => <label key={name}><input type="checkbox" checked={!hidden.includes(name)} onChange={event => toggle(name, event.target.checked)} />{name}</label>)}<button type="button" className="btn-row" onClick={reset}>Reset columns</button></div>
+    <div className="column-options">{options.map(({name}) => <label key={name}><input type="checkbox" checked={!hidden.includes(name)} onChange={event => toggle(name, event.target.checked)} />{name}</label>)}<button type="button" className="btn-row" onClick={reset}>Reset columns</button></div>
   </details>;
 }

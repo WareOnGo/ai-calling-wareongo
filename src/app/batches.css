@@ -122,3 +122,7 @@
   .batch-context-row .wallet-balance { margin-left: 0; }
   .batch-grid { margin-inline: 16px; }
 }
+
+/* The secondary metrics keep a separate, aligned column for counts. */
+.batch-metric-group:not(:first-child) .stat strong { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.batch-detail-tools .batch-tool-placeholder { width: 17ch; min-width: 0; flex-shrink: 1; }

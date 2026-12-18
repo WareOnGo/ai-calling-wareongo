@@ -1,3 +1,5 @@
+import { teamDates } from "./team-dates";
+export { teamDates } from "./team-dates";
 import {z} from 'zod';
 import {CONNECTED_DISPOSITIONS} from './manual-dispositions';
 import {query} from './db';
@@ -13,11 +15,6 @@ export const teamReportSchema=z.object({entity_type:z.enum(["record","call"]).op
  .refine(f=>f.range==='all'||!!f.date_from&&!!f.date_to,'Choose a date range or All time')
  .refine(f=>f.range==='all'||!f.date_from||!f.date_to||f.date_from<=f.date_to,'Start date cannot follow end date');
 export type TeamFilters=z.infer<typeof teamReportSchema>;
-export function teamDates(now=new Date()){
- const today=new Date(now.getTime()+330*60000).toISOString().slice(0,10);
- const before=(days:number)=>new Date(Date.parse(today+'T00:00:00Z')-days*86400000).toISOString().slice(0,10);
- return {today,yesterday:before(1),week:before(6),month:today.slice(0,8)+'01'};
-}
 export function parseTeamFilters(input:Record<string,unknown>,now=new Date()):TeamFilters {
  const dates=teamDates(now), values=Object.fromEntries(Object.entries(input).filter(([,v])=>v!==''&&v!==undefined));
  if(values.range==='all') {delete values.date_from; delete values.date_to; return teamReportSchema.parse(values);}

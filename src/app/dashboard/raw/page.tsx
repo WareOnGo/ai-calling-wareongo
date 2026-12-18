@@ -1,3 +1,4 @@
+import { RecordSheet } from "../RecordSheet";
 import { WarehouseNotice } from "../WarehouseNotice";
 import { AiActivityFilter, ReportingFilters, REPORTING_FILTER_KEYS, SelectFilter, YesNoFilter, DateFilters } from "../FilterFields";
 import {dispositionLabel} from "@/lib/manual-dispositions";
@@ -76,7 +77,7 @@ export default async function RawDataset({
   return (
     <SelectionProvider key={JSON.stringify(sp)} total={total}>
       <RecordsHeader title="Raw Dataset" icon={<IconDataset size={18}/>} meta={<WalletBalance compact/>} actions={<><BatchActivity/><Freshness updatedAt={new Date().toISOString()}/></>}/>
-      <FilterForm key={JSON.stringify(sp)} applied={sp} action="/dashboard/raw" viewTools={<ColumnChooser/>} actions={<><ExportButton entity="raw"/><AssignButton entity="record" total={total} assignees={eligible}/><QueueForCalling availableLanguages={getConfiguredLanguages()}/></>}>
+      <FilterForm key={JSON.stringify(sp)} applied={sp} action="/dashboard/raw" viewTools={<ColumnChooser view="raw"/>} actions={<><ExportButton entity="raw"/><AssignButton entity="record" total={total} assignees={eligible}/><QueueForCalling availableLanguages={getConfiguredLanguages()}/></>}>
         <div className="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
@@ -126,7 +127,7 @@ export default async function RawDataset({
 
       <SelectionSummary />
       <div className="gridwrap">
-        <table className="sheet">
+        <RecordSheet view="raw">
           <thead>
             <tr className="colheads">
               <th className="rowgutter"></th>
@@ -186,7 +187,7 @@ export default async function RawDataset({
               </tr>
             ))}
           </tbody>
-        </table>
+        </RecordSheet>
       </div>
 
       <RecordsPagination page={page} pages={pages} total={total} pageSize={pageSize} applied={sp}/>
