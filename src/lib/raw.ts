@@ -1,4 +1,5 @@
 import type { VerificationFilters } from "./scope";
+import { assignedListingPhoneIds } from "./assignment-contacts";
 import { warehouseIdsSql } from './warehouse-contacts';
 import { aiAttemptsExistSql, aiAttemptSummarySql, type AiAttemptSummary } from "./ai-summary";
 import {rawSearch,matchesSearch} from "./search";
@@ -162,8 +163,8 @@ const GRID_CALLS_JOIN = CALLS_JOIN.replace('history.calls_history', 'null::jsonb
 // `viewer` is FIRST and required: the employee scope applied here is what keeps an
 // employee from reading the whole scraped corpus, and putting it in the shared
 // builder means the CSV export and queue endpoint inherit it automatically.
-function buildFilter(viewer: Viewer, f: RawFilters): { whereSql: string; params: unknown[]; terms: string[] } {
-  const where: string[] = [];
+function buildFilter(viewer: Viewer, f: RawFilters, extra: string[] = []): { whereSql: string; params: unknown[]; terms: string[] } {
+  const where = [...extra];
   const params: unknown[] = [];
 
   const scope = assignmentScope(viewer, "record", "r.id", params);
@@ -230,13 +231,43 @@ function gridFrom(viewer: Viewer, params: unknown[]) {
        order by ${GRID_ORDER}`;
 }
 
+function buildGridFilter(viewer: Viewer, filters: RawFilters) {
+  const f = { ...filters };
+  const phones: string[] = [];
+  const where: string[] = [];
+  const callers = viewer.isAdmin ? filterValues(f.assignee) : [];
+  const includesNone = callers.includes("none");
+
+  if (viewer.isAdmin) {
+    // A mixed caller list is a union. Only replace "none" when it's the sole
+    // choice or an explicit negative state already requires it.
+    const state = f.assignment_state || (includesNone && callers.length === 1 ? "unassigned" : undefined);
+    if (state === "unassigned" || state === "never") {
+      const assigned = assignedListingPhoneIds(state);
+      phones.push(assigned.phones);
+      where.push(assigned.direct);
+      delete f.assignment_state;
+      if (includesNone) delete f.assignee;
+    }
+    if (f.warehouse_match === "no") {
+      phones.push(`select p.phone_id from bolna_warehouse_contacts w
+        join raw_phone_numbers p using(phone_last10)`);
+      delete f.warehouse_match;
+    }
+  }
+  if (phones.length) {
+    where.push(`not exists (select 1 from raw_phones rp join excluded_phones using(phone_id)
+      where rp.master_id=r.id)`);
+  }
+  return {
+    ...buildFilter(viewer, f, where),
+    exclusions: phones.length ? `excluded_phones as materialized (${phones.join(" union all ")}),` : "",
+    reuseMatches: phones.length > 0 || includesNone,
+  };
+}
+
 export async function getRawRecords(viewer: Viewer, f: RawFilters) {
-  const excludesAssigned = f.assignment_state === "unassigned" || f.assignment_state === "never";
-  const includesUnassigned = viewer.isAdmin && filterValues(f.assignee).includes("none");
-  // Both states already satisfy the "none" choice in the caller list, even
-  // when it also includes named callers. A named-only list still restricts rows.
-  const gridFilters = excludesAssigned && includesUnassigned ? { ...f, assignee: undefined } : f;
-  const { whereSql, params, terms } = buildFilter(viewer, gridFilters);
+  const { whereSql, params, terms, exclusions, reuseMatches } = buildGridFilter(viewer, f);
   const requestedPage = Number.isFinite(f.page) ? Math.max(1, Math.floor(f.page!)) : 1;
   const pageSize = Number.isFinite(f.pageSize) ? Math.max(1, Math.min(100, Math.floor(f.pageSize!))) : RAW_PAGE_SIZE;
   const pagination = (total: number) => {
@@ -246,12 +277,11 @@ export async function getRawRecords(viewer: Viewer, f: RawFilters) {
 
   // Negative ownership and warehouse checks expand phone aliases. Share that
   // work across count and page, but keep simple pages on bolna_raw_page_order.
-  const reuseMatches = viewer.isAdmin && (excludesAssigned || includesUnassigned || f.warehouse_match === "no");
   if (reuseMatches) {
     const size = `$${params.push(pageSize)}::bigint`;
     const pageIndex = `$${params.push(Math.min(requestedPage - 1, Number.MAX_SAFE_INTEGER))}::bigint`;
     const result = await query<RawRow & { match_count: string }>(
-      `with matches as materialized (
+      `with ${exclusions} matches as materialized (
          select r.id, r.area_sqft from raw_records r ${whereSql}
        ), totals as (
          select count(*) as n from matches
@@ -454,12 +484,18 @@ export async function getRawQueueRowsByIds(viewer: Viewer, ids: string[], client
 export const getRawFilterOptions = unstable_cache(_getRawFilterOptions, ["raw-filter-options-v2"], { revalidate: 600 });
 
 async function _getRawFilterOptions() {
-  // One round trip on a cache miss, without taking four pooled connections.
-  return (await query<{sources:string[];states:string[];warehouseTypes:string[];statuses:string[]}>(`select
+  // Count state/type pairs once. Recombine counts across states before taking
+  // the global top 25, and keep the separate index-only source lookup.
+  return (await query<{sources:string[];states:string[];warehouseTypes:string[];statuses:string[]}>(`
+    with properties as (
+      select state,warehouse_type,count(*) as listings from raw_records
+      group by state,warehouse_type
+    )
+    select
     array(select distinct source from raw_records where source is not null order by source) as sources,
-    array(select distinct state from raw_records where state is not null and state <> '' order by state) as states,
-    array(select warehouse_type from raw_records where warehouse_type is not null
-      group by warehouse_type order by count(*) desc,warehouse_type limit 25) as "warehouseTypes",
+    array(select distinct state from properties where state is not null and state <> '' order by state) as states,
+    array(select warehouse_type from properties where warehouse_type is not null
+      group by warehouse_type order by sum(listings) desc,warehouse_type limit 25) as "warehouseTypes",
     array(select distinct status from bolna_call_logs where status is not null and status <> 'balance-low' order by status) as statuses`)).rows[0];
 }
 

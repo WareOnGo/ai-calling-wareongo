@@ -30,26 +30,34 @@ function adminOnly(viewer:Viewer){if(!viewer.isAdmin)throw new ApiError(403,'for
 const REPORT_CTES={
  "bounds":`bounds as (select coalesce(($1::date::timestamp at time zone 'Asia/Kolkata'),'-infinity'::timestamptz) lo,
  coalesce((($2::date+interval '1 day') at time zone 'Asia/Kolkata'),'infinity'::timestamptz) hi, $1::date is null as all_time, $3::timestamptz as_of)`,
- "first_change":`first_change as materialized (select distinct on(assignment_id) assignment_id,before_values from bolna_assignment_changes order by assignment_id,id)`,
- "snapshots":`snapshots as materialized (
+ // Pick the first audit ID before reading its JSON. A missing audit means
+ // legacy state, while an empty before-image means a newly created assignment.
+ "first_change":`first_change as (
+  select assignment_id,min(id) id from bolna_assignment_changes group by assignment_id
+ )`,
+ "snapshots":`snapshots as (
   select a.id assignment_id,coalesce(c.before_values,to_jsonb(a)) v,null::timestamptz at,'Retained legacy state'::text provenance
-   from bolna_assignments a left join first_change c on c.assignment_id=a.id where c.before_values is distinct from '{}'::jsonb
+   from bolna_assignments a left join first_change fc on fc.assignment_id=a.id
+   left join bolna_assignment_changes c on c.id=fc.id where c.before_values is distinct from '{}'::jsonb
   union all select assignment_id,after_values,changed_at,'Assignment audit'
    from bolna_assignment_changes
   union all select id,jsonb_build_object('wh_id',wh_id,'added_to_db',added_to_db),null,'Imported legacy onboarding'
    from bolna_assignments where legacy_onboarding
  )`,
- "states":`states as materialized (select s.*,a.assignee,a.entity_type,a.entity_id,
+ // Keep only the evidence fields shared by the two first-discovery metrics.
+ "states":`states as materialized (
+  select s.assignment_id,s.at,s.provenance,a.assignee,a.entity_type,a.entity_id,
+  s.v->>'added_to_db' added_flag,s.v->>'outcome_attempt_id' outcome_attempt_id,
   s.v->>'outcome' outcome,s.v->>'wh_id' wh_id,bolna_recorded_warehouse(s.v->>'wh_id') valid_wh
   from snapshots s join bolna_assignments a on a.id=s.assignment_id)`,
- "first_onboarded":`first_onboarded as (select distinct on(lower(trim(wh_id))) * from states where valid_wh and (v->>'added_to_db')::boolean
+ "first_onboarded":`first_onboarded as (select distinct on(lower(trim(wh_id))) * from states where valid_wh and added_flag::boolean
   order by lower(trim(wh_id)),at nulls first,assignment_id)`,
  "attempts":`attempts as materialized (select e.*,a.entity_type,a.entity_id from bolna_effective_manual_attempts e join bolna_assignments a on a.id=e.assignment_id)`,
  "available_observations":`available_observations as (
   -- Attempt-derived snapshots are projections, not independent discoveries.
   -- Read their evidence from effective attempts so a correction removes the old result.
   select assignment_id,assignee,entity_type,entity_id,at,provenance from states
-   where outcome='Available' and nullif(v->>'outcome_attempt_id','') is null
+   where outcome='Available' and nullif(outcome_attempt_id,'') is null
   union all select assignment_id,assignee,entity_type,entity_id,occurred_at,'Recorded manual attempt' from attempts where outcome='Available'
  )`,
  "first_available":`first_available as (select distinct on(assignee,entity_type,entity_id) * from available_observations

@@ -2,13 +2,15 @@ import {seedLegacyAssignments,seedConnectedCalls} from './fixtures';
 import { beforeAll,beforeEach,afterAll,it,expect,vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { query,getPool } from '@/lib/db';
-import { getCalls,getCallIds,getCallDetailsByIds,callsExportQuery,countCalls } from '@/lib/calls';
-import { getRawRecords,getRawRecordIds,getRawRecordsByIds,rawExportQuery,getRawQueueRows,type RawFilters } from '@/lib/raw';
+import { getCalls,getCallIds,getCallDetailsByIds,callsExportQuery,countCalls,getFilterOptions } from '@/lib/calls';
+import { getRawRecords,getRawRecordIds,getRawRecordsByIds,rawExportQuery,getRawQueueRows,getRawFilterOptions,type RawFilters } from '@/lib/raw';
 import { resolveAssignment,assignmentRequestSchema } from '@/lib/assignment-request';
 import { listAssignments,matchingAssignmentTotals } from '@/lib/assignments';
 import { toCallFilters,toRawFilters,assignmentFiltersSchema } from '@/lib/filters';
 import { parseWorkFilters, workHref } from '@/lib/work-filters';
 import { personalTotals, personalWork } from '@/lib/personal-work';
+// Exercise the database readers on every fixture without Next's cross-request cache.
+vi.mock('next/cache', () => ({ unstable_cache: (read: () => unknown) => read }));
 const admin={email:'admin@test.example',name:null,isAdmin:true},employee={email:'employee@test.example',name:null,isAdmin:false};
 const agent=randomUUID();
 let ids:string[];
@@ -145,6 +147,72 @@ it('keeps retained call ownership, phone aliases, dropped history and mixed call
   const employeeGrid = await getRawRecords(employee, { warehouse_match: 'no', assignee: 'none' });
   expect(employeeGrid.rows.map(row => row.id)).toEqual([ids[0]]);
 });
+
+it('uses the execution number before the retained phone, including inbound calls and alternate listing phones', async () => {
+  // A retained link to listing 0 must not hide it when the call actually came
+  // from listing 1. Listing 2 shares that inbound number as an alternate.
+  await query("update bolna_call_logs set call_type='inbound',from_number='+919876543211' where id=$1", [ids[0]]);
+  await query('insert into raw_phones(master_id,phone_id,is_primary) select $1,phone_id,false from raw_phones where master_id=$2', [ids[2], ids[1]]);
+  await seedLegacyAssignments("insert into bolna_assignments(entity_type,entity_id,assignee,assigned_by,state) values ('call',$1,$2,$3,'done')", [ids[0], employee.email, admin.email]);
+  for (const [number, expected] of [
+    ['+919876543211', [ids[0], ids[3]]],
+    ['+919999999999', [ids[2], ids[1], ids[0], ids[3]]],
+    ['123', [ids[2], ids[1], ids[3]]],
+  ] as const) {
+    await query('update bolna_call_logs set from_number=$1 where id=$2', [number, ids[0]]);
+    for (const filters of [
+      { assignee: [' none ', 'none'] }, { assignment_state: 'never' },
+      { assignment_state: 'unassigned', warehouse_match: 'no', assignee: [employee.email, 'none'] },
+    ] satisfies RawFilters[]) {
+      const grid = await getRawRecords(admin, filters);
+      expect(grid.rows.map(r => r.id)).toEqual(expected);
+      expect(grid.total).toBe(expected.length);
+      expect((await getRawRecordIds(admin, filters, 100)).ids).toEqual(expected);
+      const csv = rawExportQuery(admin, filters);
+      expect((await query(csv.sql, csv.params)).rows.map(r => r.id)).toEqual(expected);
+      expect((await getRawQueueRows(admin, filters)).rows.map(r => r.id)).toEqual(expected);
+    }
+  }
+});
+
+it('honors direct assignment without a usable phone and never aliases malformed numbers', async () => {
+  await query('delete from raw_phones where master_id=$1', [ids[0]]);
+  await query("update raw_phone_numbers set phone_last10='short' where phone_last10='9876543211'");
+  await query('insert into raw_phones(master_id,phone_id,is_primary) select $1,phone_id,false from raw_phones where master_id=$2', [ids[2], ids[1]]);
+  await seedLegacyAssignments(`insert into bolna_assignments(entity_type,entity_id,assignee,assigned_by,state)
+    values ('record',$1,$3,$4,'open'),('record',$2,$3,$4,'done')`, [ids[0],ids[1],employee.email,admin.email]);
+  for (const filters of [{ assignment_state: 'unassigned' }, { assignment_state: 'never' }, { assignee: 'none' }]) {
+    const expected = [ids[2], ids[3]];
+    expect((await getRawRecords(admin, filters)).rows.map(r => r.id)).toEqual(expected);
+    expect((await getRawRecordIds(admin, filters, 100)).ids).toEqual(expected);
+  }
+});
+
+it('ranks Raw types globally and keeps the Calls choices limited to linked listings', async () => {
+  await query("update raw_records set warehouse_type='shared'");
+  await query("update bolna_call_logs set status='balance-low' where id=$1", [ids[0]]);
+  await query(`insert into raw_records(source,source_record_id,state,warehouse_type)
+    select 'extra',i::text,case when i=1 then '' end,'type-'||lpad(i::text,2,'0') from generate_series(1,30) i
+    union all select 'extra','regional-'||i,'Delhi','regional' from generate_series(1,3) i`);
+  const raw = await getRawFilterOptions();
+  expect(raw).toEqual({
+    sources: ['alpha','beta','extra'], states: ['Delhi','Karnataka'], statuses: ['completed'],
+    warehouseTypes: ['shared','regional',...Array.from({length:23}, (_,i) => 'type-'+String(i+1).padStart(2,'0'))],
+  });
+  await query(`insert into raw_phones(master_id,phone_id,is_primary)
+    select r.id,rp.phone_id,true from raw_records r cross join raw_phones rp
+    where rp.master_id=$1 and r.source='extra' and r.source_record_id in ('1','2')`, [ids[0]]);
+  await query("update raw_records set warehouse_type='   ',state='  ' where id=$1", [ids[2]]);
+  const calls = await getFilterOptions();
+  expect(calls).toMatchObject({
+    sources: ['alpha','beta','extra'], states: ['Delhi','Karnataka'], statuses: ['balance-low','completed'],
+    warehouseTypes: ['shared','type-01','type-02'],
+  });
+  expect(calls.agents).toContain(agent);
+  await query('delete from raw_phones');
+  expect(await getFilterOptions()).toMatchObject({ sources: [], states: [], warehouseTypes: [], statuses: ['balance-low','completed'] });
+});
+
 it('city/source/size predicates must match the same listing, while all source cities remain visible',async()=>{
  const extra=randomUUID();await query("insert into raw_records(id,source,source_record_id,city,state,area_sqft) values ($1::uuid,'delta',$1::text,'Mumbai','Maharashtra',9000)",[extra]);
  await query('insert into raw_phones(master_id,phone_id,is_primary) select $1,phone_id,true from raw_phones where master_id=$2',[extra,ids[0]]);

@@ -109,6 +109,7 @@ it('measures representative local volume and preserves correct pages and scopes'
    walk(plan[0].Plan);
    if (name === 'raw_unassigned') {
      expect(calls).toHaveLength(1);
+     expect(nodes.filter(node => node['Subplan Name'] === 'CTE excluded_phones').map(node => node['Actual Loops'])).toEqual([1]);
      expect(nodes.filter(node => node['Subplan Name'] === 'CTE matches').map(node => node['Actual Loops'])).toEqual([1]);
      expect(nodes.find(node => node['CTE Name'] === 'page_rows')?.['Actual Rows']).toBe(50);
      continue;

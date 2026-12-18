@@ -260,20 +260,25 @@ export async function getCalls(viewer: Viewer, f: CallFilters) {
   return { rows: rowsRes.rows, total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)), terms };
 }
 
-// Filter dropdowns change rarely but the source/state options materialize the
-// view — cache for 10 min to cut repeated heavy queries (egress + compute).
+// Cache dropdowns for ten minutes. Agent and status choices include all calls.
 export const getFilterOptions = unstable_cache(_getFilterOptions, ["call-filter-options-v2"], { revalidate: 600 });
 
 async function _getFilterOptions() {
-  // Include every linked listing, not just the representative match on the view.
-  const listings = (await query<{agents:string[];statuses:string[];sources:string[];states:string[];types:string[]}>(`
+  // Group each dimension independently over all linked listings. Only the
+  // distinct values need trimming checks and sorting.
+  const listings = (await query<{agents:string[];statuses:string[];sources:string[]|null;states:string[]|null;types:string[]|null}>(`
+    with choices as (
+      select r.source,r.state,r.warehouse_type
+      from raw_records r where exists(select 1 from raw_phones rp join raw_phone_numbers p using(phone_id)
+        join bolna_call_logs c using(phone_last10) where rp.master_id=r.id)
+      group by grouping sets ((r.source),(r.state),(r.warehouse_type))
+    )
     select array(select distinct agent_id from bolna_call_logs where agent_id is not null order by agent_id) agents,
       array(select distinct status from bolna_call_logs where status is not null order by status) statuses,
-      array_agg(distinct r.source order by r.source) filter(where nullif(trim(r.source),'') is not null) sources,
-      array_agg(distinct r.state order by r.state) filter(where nullif(trim(r.state),'') is not null) states,
-      array_agg(distinct r.warehouse_type order by r.warehouse_type) filter(where nullif(trim(r.warehouse_type),'') is not null) types
-    from raw_records r where exists(select 1 from raw_phones rp join raw_phone_numbers p using(phone_id)
-      join bolna_call_logs c using(phone_last10) where rp.master_id=r.id)`)).rows[0];
+      array_agg(source order by source) filter(where nullif(trim(source),'') is not null) sources,
+      array_agg(state order by state) filter(where nullif(trim(state),'') is not null) states,
+      array_agg(warehouse_type order by warehouse_type) filter(where nullif(trim(warehouse_type),'') is not null) types
+    from choices`)).rows[0];
   return {
     agents: [...new Set([...Object.values(getDispatchAgents()).map(agent => agent.id), ...listings.agents])],
     statuses: listings.statuses,

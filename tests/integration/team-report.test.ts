@@ -93,6 +93,26 @@ it('does not invent dates for legacy discoveries or onboarding',async()=>{
  await audit(a,'2026-08-02T05:00:00Z',{state:'done',outcome:'Available',wh_id:'1011',added_to_db:true},{state:'done',outcome:'Available',wh_id:'1011',added_to_db:true,completed_at:'2026-08-02T02:00:00Z'});
  const s=await summary();expect(s.counts.available||0).toBe(0);expect(s.counts.onboarded||0).toBe(0);
 });
+it('uses the first inserted before-image even when later audit timestamps are backdated', async () => {
+  const retained = await task('record', employee.email, {}, true);
+  const created = await task('record', employee.email, {}, true);
+  const evidence = { outcome: 'Available', wh_id: '1098', added_to_db: true };
+  await audit(retained, '2026-08-02T04:00:00Z', evidence, evidence);
+  await audit(retained, '2026-08-02T01:00:00Z', evidence, {});
+  await audit(created, '2026-08-02T04:00:00Z', { ...evidence, wh_id: '1099' }, {});
+  await audit(created, '2026-08-02T01:00:00Z', { ...evidence, wh_id: '1099' }, { ...evidence, wh_id: '1099' });
+  expect((await summary()).counts).toMatchObject({ available: 1, onboarded: 1 });
+  for (const metric of ['available', 'onboarded'] as const) {
+    const filters = { ...f, metric };
+    const page = await teamDetails(admin, filters, asOf);
+    expect(page.rows.map(row => row.entity_id)).toEqual([created.entity_id]);
+    const csv = teamDetailExport(admin, filters, asOf);
+    expect((await query(csv.sql, csv.params)).rows).toEqual(page.rows);
+    const all = await teamDetails(admin, { ...filters, range: 'all' }, asOf);
+    expect(all.rows.map(row => row.entity_id)).toEqual([created.entity_id, retained.entity_id]);
+    expect(all.rows[1].occurred_at).toBeNull();
+  }
+});
 it('keeps first Available discoveries distinct from explicit repeated attempts and mere edits',async()=>{
  const a=await task();await audit(a,'2026-08-02T00:00:00Z',{outcome:'Available',wh_id:'1005'});await audit(a,'2026-08-02T01:00:00Z',{outcome:'Available',wh_id:'1005',remarks:'A note edit'},{state:'open',outcome:'Available',wh_id:'1005'});
  await attempt(a,'2026-08-02T00:00:00Z','connected','Available');await attempt(a,'2026-08-02T02:00:00Z','connected','Available');
